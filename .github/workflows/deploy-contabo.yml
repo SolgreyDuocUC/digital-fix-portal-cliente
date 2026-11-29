@@ -1,0 +1,67 @@
+name: Deploy Portal Cliente → Contabo
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Build & Deploy
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      # ------------------------------------------------------------------ #
+      # 1. Checkout
+      # ------------------------------------------------------------------ #
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      # ------------------------------------------------------------------ #
+      # 2. Configurar SSH hacia Contabo
+      # ------------------------------------------------------------------ #
+      - name: Configurar SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.CONTABO_SSH_KEY }}
+
+      - name: Agregar host a known_hosts
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H ${{ secrets.CONTABO_HOST }} >> ~/.ssh/known_hosts
+
+      # ------------------------------------------------------------------ #
+      # 3. Copiar archivos al servidor (rsync)
+      # ------------------------------------------------------------------ #
+      - name: Sincronizar repositorio en Contabo
+        run: |
+          rsync -az --delete \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='frontend/node_modules' \
+            --exclude='frontend/.env*' \
+            ./ ${{ secrets.CONTABO_USER }}@${{ secrets.CONTABO_HOST }}:${{ secrets.CONTABO_DEPLOY_PATH }}/
+
+      # ------------------------------------------------------------------ #
+      # 4. Reconstruir y reiniciar los contenedores en Contabo
+      # ------------------------------------------------------------------ #
+      - name: Reconstruir y levantar contenedores
+        run: |
+          ssh ${{ secrets.CONTABO_USER }}@${{ secrets.CONTABO_HOST }} \
+            "cd ${{ secrets.CONTABO_DEPLOY_PATH }} && \
+             docker compose pull --ignore-pull-failures 2>/dev/null; \
+             docker compose build --no-cache portal-frontend portal-backend && \
+             docker compose up -d --remove-orphans && \
+             docker image prune -f"
+
+      # ------------------------------------------------------------------ #
+      # 5. Health check básico
+      # ------------------------------------------------------------------ #
+      - name: Verificar que el portal responde
+        run: |
+          sleep 20
+          ssh ${{ secrets.CONTABO_USER }}@${{ secrets.CONTABO_HOST }} \
+            "curl -sf http://localhost:3000/ > /dev/null && \
+             echo 'Portal respondiendo OK' || echo 'Portal aun inicializando (revisar logs)'"
+
