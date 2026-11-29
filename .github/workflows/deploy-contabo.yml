@@ -15,8 +15,10 @@ jobs:
       # ------------------------------------------------------------------ #
       # 1. Checkout
       # ------------------------------------------------------------------ #
-      - name: Checkout código
+      - name: Checkout código (con Git LFS)
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
       # ------------------------------------------------------------------ #
       # 2. Configurar SSH hacia Contabo
