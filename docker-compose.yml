@@ -127,8 +127,11 @@ services:
     mem_limit: ${PORTAL_FRONTEND_MEMORY:-64m}
     ports:
       - "${PORTAL_FRONTEND_PORT:-3000}:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       - PORTAL_BACKEND_URL=http://portal-backend:8090
+      - MS_CATALOG_URL=${MS_CATALOG_URL:-http://host.docker.internal:8088}
     networks:
       - portal-net
     depends_on:

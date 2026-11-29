@@ -26,9 +26,10 @@ FROM nginx:alpine
 
 RUN rm -rf /usr/share/nginx/html/*
 
-# La plantilla usa ${PORTAL_BACKEND_URL}; la imagen oficial la resuelve al arrancar.
+# La plantilla usa ${PORTAL_BACKEND_URL} y ${MS_CATALOG_URL}; la imagen oficial los resuelve al arrancar.
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
-ENV PORTAL_BACKEND_URL=http://portal-backend:8090
+ENV PORTAL_BACKEND_URL=http://portal-backend:8090 \
+    MS_CATALOG_URL=http://host.docker.internal:8088
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 
