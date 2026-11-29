@@ -39,18 +39,47 @@ jobs:
           rsync -az --delete \
             --exclude='.git' \
             --exclude='.github' \
+            --exclude='.env' \
             --exclude='frontend/node_modules' \
             --exclude='frontend/.env*' \
             ./ ${{ secrets.CONTABO_USER }}@${{ secrets.CONTABO_HOST }}:${{ secrets.CONTABO_DEPLOY_PATH }}/
 
       # ------------------------------------------------------------------ #
-      # 4. Reconstruir y reiniciar los contenedores en Contabo
+      # 4. Escribir .env de producción desde los secrets de GitHub
+      # ------------------------------------------------------------------ #
+      - name: Escribir .env de producción en el servidor
+        env:
+          DB_PASS: ${{ secrets.PORTAL_DB_PASSWORD }}
+          JWT_SECRET: ${{ secrets.PORTAL_JWT_SECRET }}
+          API_KEY: ${{ secrets.PORTAL_API_KEY }}
+          MS_CATALOG: ${{ secrets.MS_CATALOG_URL }}
+          MS_WORKORDERS: ${{ secrets.MS_WORKORDERS_URL }}
+        run: |
+          printf '%s\n' \
+            "PORTAL_FRONTEND_PORT=3000" \
+            "PORTAL_BACKEND_PORT=8091" \
+            "PORTAL_DB_USER=portal" \
+            "PORTAL_DB_PASSWORD=${DB_PASS}" \
+            "PORTAL_JWT_SECRET=${JWT_SECRET}" \
+            "PORTAL_API_KEY=${API_KEY}" \
+            "PORTAL_DATOS_DEMO=false" \
+            "PORTAL_CORS_ALLOWED_ORIGINS=https://portal-digital-fix.duckdns.org" \
+            "MS_CATALOG_URL=${MS_CATALOG}" \
+            "MS_WORKORDERS_URL=${MS_WORKORDERS}" \
+            "PORTAL_URL_TRABAJADORES=https://digital-fix-cl.duckdns.org/login" \
+            "PORTAL_DB_MEMORY=256m" \
+            "PORTAL_BACKEND_MEMORY=448m" \
+            "PORTAL_FRONTEND_MEMORY=64m" \
+          | ssh ${{ secrets.CONTABO_USER }}@${{ secrets.CONTABO_HOST }} \
+              "cat > ${{ secrets.CONTABO_DEPLOY_PATH }}/.env"
+
+      # ------------------------------------------------------------------ #
+      # 5. Reconstruir y reiniciar los contenedores en Contabo
       # ------------------------------------------------------------------ #
       - name: Reconstruir y levantar contenedores
         run: |
           ssh ${{ secrets.CONTABO_USER }}@${{ secrets.CONTABO_HOST }} \
             "cd ${{ secrets.CONTABO_DEPLOY_PATH }} && \
-             docker compose pull --ignore-pull-failures 2>/dev/null; \
              docker compose build --no-cache portal-frontend portal-backend && \
              docker compose up -d --remove-orphans && \
              docker image prune -f"
