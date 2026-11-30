@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useCommercial } from "@/contexts/CommercialContext";
 import { MarketingCampaign } from "@/types/commercial";
 import { formatPrice } from "@/utils/currency";
-import { resolveDriveImageUrl } from "@/utils/googleDrive";
+import { driveImageOrEmpty } from "@/utils/googleDrive";
 import { QuickAccessList, QuickAccessItem } from "@/components/ui/QuickAccessList";
 import { ReviewsAnalyticsView } from "../12-Reviews/ReviewsAnalyticsView";
 import { ExecutiveSection } from "@/components/Layout/ExecutiveShell";
@@ -506,12 +506,18 @@ export const SalesHeadPortalView: React.FC<SalesHeadPortalViewProps> = ({
             </div>
 
             <div className="p-6 space-y-4 overflow-y-auto">
-              <div className="aspect-[16/9] bg-slate-100 rounded-xl overflow-hidden border border-slate-200">
-                <img
-                  src={resolveDriveImageUrl(reviewingCampaign.referencePhotoUrl)}
-                  alt={reviewingCampaign.title}
-                  className="w-full h-full object-cover"
-                />
+              <div className="aspect-[16/9] bg-slate-100 rounded-xl overflow-hidden border border-slate-200 flex items-center justify-center">
+                {driveImageOrEmpty(reviewingCampaign.referencePhotoUrl) ? (
+                  <img
+                    src={driveImageOrEmpty(reviewingCampaign.referencePhotoUrl)}
+                    alt={reviewingCampaign.title}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="text-xs text-slate-500 px-4 text-center">
+                    Sin imagen de Google Drive: pide a Marketing que suba una antes de aprobar.
+                  </span>
+                )}
               </div>
 
               <p className="text-xs text-slate-600 leading-relaxed">

@@ -22,9 +22,8 @@ FROM eclipse-temurin:21-jre-alpine
 
 WORKDIR /app
 
-# Usuario no-root por seguridad; /app/data queda escribible por si se usa H2 en archivo.
-RUN addgroup -S spring && adduser -S spring -G spring \
-    && mkdir -p /app/data && chown spring:spring /app/data
+# Usuario no-root por seguridad. La wallet de Oracle se monta en /app/wallet (no va en la imagen).
+RUN addgroup -S spring && adduser -S spring -G spring
 USER spring:spring
 
 COPY --from=builder /app/target/*.jar app.jar

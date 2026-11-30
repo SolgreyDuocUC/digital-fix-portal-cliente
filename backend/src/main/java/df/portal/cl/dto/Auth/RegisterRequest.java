@@ -5,7 +5,7 @@ import jakarta.validation.constraints.*;
 
 /**
  * Registro de un cliente (siempre ROLE_CLIENTE: los usuarios de Marketing y Ventas no se
- * auto-registran). El RUT es la llave con que el ERP lo reconocerá al recibir su primer pedido.
+ * auto-registran). El RUT es la llave con que ms-workorders lo reconocerá al recibir su primer pedido.
  */
 public record RegisterRequest(
         @NotBlank(message = "El RUT es obligatorio")
@@ -19,7 +19,7 @@ public record RegisterRequest(
         @Size(max = 80, message = "Los apellidos no pueden exceder 80 caracteres")
         String apellidos,
 
-        /** Si el cliente es empresa o condominio; con esta razón social se registra en el ERP. */
+        /** Si el cliente es empresa o condominio; con esta razón social se registra en la orden de trabajo. */
         @Size(max = 150, message = "La razón social no puede exceder 150 caracteres")
         String razonSocial,
 
@@ -39,9 +39,6 @@ public record RegisterRequest(
         String direccion,
 
         @Positive(message = "La comuna no es válida")
-        Long idComuna,
-
-        @Size(max = 80) String comuna,
-        @Size(max = 80) String region
+        Long idComuna
 ) {
 }

@@ -7,8 +7,7 @@ import jakarta.validation.constraints.*;
 import java.util.List;
 
 /**
- * Checkout del carrito. Los precios NO se reciben: el portal los toma del ERP (con el descuento de
- * tienda vigente) para que el cliente no pueda alterarlos desde el navegador.
+ * Checkout del carrito. Los precios NO se reciben: el portal los toma de ms-catalog y ms-workorders para que el cliente no pueda alterarlos desde el navegador.
  */
 public record PedidoCreateDTO(
 
@@ -66,9 +65,7 @@ public record PedidoCreateDTO(
 
             /** Si no viene, se usa la comuna del perfil del cliente. */
             @Positive(message = "La comuna no es válida")
-            Long idComuna,
-
-            @Size(max = 80) String comuna
+            Long idComuna
     ) {
     }
 }

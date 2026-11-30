@@ -1,7 +1,7 @@
 # Backend del Portal Cliente DigitalFix (monolito).
 # Swagger UI: http://localhost:8090/swagger-ui.html
 #
-# Es dueño de: usuarios del portal (identidad local), datos comerciales de la tienda, cupones y pedidos.
+# Es dueño de: usuarios del portal (identidad propia), cupones, pedidos y reseñas (tablas PORTAL_*).
 # Consume: ms-catalog (repuestos y reserva de stock) y ms-workorders (servicios, órdenes y seguimiento).
 
 spring:
@@ -14,18 +14,34 @@ spring:
   config:
     import: optional:file:${portal.dir-env:.}/.env[.properties]
 
-  # portal_db. Por defecto H2 en archivo (desarrollo sin instalar nada); en Docker/EC2 se
-  # define SPRING_DATASOURCE_URL apuntando a PostgreSQL (jdbc:postgresql://host:5432/portal_db).
+  # Misma Oracle Autonomous (OCI) del panel de gestión. Las tablas del portal llevan prefijo PORTAL_.
+  # La wallet va en ./wallet (fuera de git); en Docker se monta en /app/wallet.
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:h2:file:${portal.dir-env:.}/data/portal_db;MODE=PostgreSQL;AUTO_SERVER=TRUE}
-    username: ${SPRING_DATASOURCE_USERNAME:sa}
-    password: ${SPRING_DATASOURCE_PASSWORD:}
+    url: ${SPRING_DATASOURCE_URL:jdbc:oracle:thin:@clx44joct2djmlz9_low?TNS_ADMIN=./wallet}
+    username: ${SPRING_DATASOURCE_USERNAME:ADMIN}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    hikari:
+      maximum-pool-size: ${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:3}
+      minimum-idle: ${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:3}
+      keepalive-time: ${SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME:120000}
+      max-lifetime: ${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:900000}
 
+  # El esquema lo crea y versiona Flyway (db/migration); Hibernate no lo modifica.
+  flyway:
+    enabled: true
+    table: flyway_schema_history_portal
+    # La base es compartida: ya tiene tablas de otros microservicios.
+    baseline-on-migrate: true
+    baseline-version: 0
   jpa:
     hibernate:
-      ddl-auto: ${SPRING_JPA_DDL_AUTO:update}
-    # Sin OSIV: las entidades que se arman al leer el catálogo nunca se guardan por accidente.
+      ddl-auto: none
+    # Sin OSIV: las relaciones se cargan con @EntityGraph dentro de cada consulta.
     open-in-view: false
+    properties:
+      hibernate:
+        # Relaciones LAZY en lotes: cada consulta a Oracle en OCI cuesta ~40 ms de red.
+        default_batch_fetch_size: 50
 
 server:
   port: ${SERVER_PORT:8091}
@@ -46,13 +62,14 @@ portal:
 
   jwt:
     # Secreto HS256 de al menos 32 caracteres.
-    secreto: ${PORTAL_JWT_SECRET:006b2022271cf16c189cdfc5e2c5af76c384af9b09687608698224fab0366000}
+    secreto: ${PORTAL_JWT_SECRET}
     expiracion-minutos: ${PORTAL_JWT_EXPIRACION_MINUTOS:60}
     expiracion-refresh-dias: ${PORTAL_JWT_EXPIRACION_REFRESH_DIAS:7}
     emisor: digitalfix-portal-cliente
 
-  # Crea usuarios demo (cliente, vendedor, marketing) y un cupón de ejemplo si la base está vacía.
-  datos-demo: ${PORTAL_DATOS_DEMO:true}
+  # Crea usuarios demo (cliente, vendedor, marketing, jefe de ventas) y un cupón de ejemplo.
+  # Apagado por defecto: la base es la misma de producción.
+  datos-demo: ${PORTAL_DATOS_DEMO:false}
 
   stock:
     # Minutos que ms-catalog retiene el stock de los repuestos de un pedido.
@@ -64,7 +81,7 @@ portal:
     ms-workorders:
       url: ${MS_WORKORDERS_URL:http://localhost:8085}
       # Misma clave que PORTAL_API_KEY de ms-workorders (header X-Portal-Api-Key).
-      api-key: ${MS_WORKORDERS_API_KEY:8eb2a405dd3aaeb49844cef248694f7818ffcfc0aafbde82e449d845a82a68d2}
+      api-key: ${MS_WORKORDERS_API_KEY}
     timeout-conexion-ms: ${MS_TIMEOUT_CONEXION_MS:3000}
     timeout-lectura-ms: ${MS_TIMEOUT_LECTURA_MS:10000}
 

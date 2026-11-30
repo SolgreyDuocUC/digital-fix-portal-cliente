@@ -9,11 +9,14 @@ import java.util.Optional;
 
 public interface PedidoRepository extends JpaRepository<Pedido, Long> {
 
-    @EntityGraph(attributePaths = "items")
+    @EntityGraph(attributePaths = {"items", "items.item", "cupon"})
     List<Pedido> findByUsuario_IdUsuarioOrderByFechaCreacionDesc(Long idUsuario);
 
-    @EntityGraph(attributePaths = "items")
+    @EntityGraph(attributePaths = {"items", "items.item", "cupon"})
     Optional<Pedido> findByCodigoAndUsuario_IdUsuario(String codigo, Long idUsuario);
 
     boolean existsByCodigo(String codigo);
+
+    /** Si el cliente compró ese ítem en el portal (reseña con compra verificada). */
+    boolean existsByUsuario_IdUsuarioAndItems_Item_IdItem(Long idUsuario, Long idItem);
 }

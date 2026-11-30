@@ -7,14 +7,14 @@ Este documento define la segregación de responsabilidades, el alcance del backe
 ## 1. Visión y Principio de Segregación
 
 ### A. Límites de Identidad y Seguridad (IDaaS vs Auth Local)
-* **ERP y Operaciones de Terreno (Microservicios):**
+* **Panel de gestión (operaciones, microservicios):**
   * **Usuarios:** Administradores, Supervisores de Cuadrilla, Técnicos en Terreno, Auditores.
   * **Identidad:** Microsoft Entra ID (Azure AD) + AWS API Gateway JWT Authorizer + Spring Security OAuth2 Resource Server.
   * **Justificación:** Operan infraestructura crítica, asignación de cuadrillas y auditoría regulatoria SEC.
 * **Portal Monolítico (Clientes + Comercial / Marketing):**
   * **Usuarios:** Clientes finales (Empresas, Condominios, Particulares), Vendedores (Venta de paquetes de mantención) y Marketing (Gestión de campañas y cupones pre-aprobados).
-  * **Identidad:** Base de datos relacional local (`portal_db`) + Spring Security con JWT local nativo (BCrypt).
-  * **Justificación:** Cero costo de licencias Entra ID por usuario registrado; reduce drásticamente la superficie de ataque y aísla a usuarios que no deben acceder a funciones internas del ERP.
+  * **Identidad:** Tablas `PORTAL_*` en la Oracle compartida con el panel de gestión + Spring Security con JWT local nativo (BCrypt).
+  * **Justificación:** Cero costo de licencias Entra ID por usuario registrado; reduce drásticamente la superficie de ataque y aísla a usuarios que no deben acceder a funciones internas del panel de gestión.
 
 ---
 
@@ -115,7 +115,7 @@ backend/src/main/java/com/digitalfix/portal/
    * `GET /api/catalog/products/{id}`: Detalle del ítem.
 2. **Endpoint de Verificación y Bloqueo de Stock:**
    * `POST /api/catalog/stock/verify-and-hold`: Permite al monolito verificar si hay stock disponible antes de confirmar el pago o la solicitud.
-3. **Mapeo Claro ERP vs Portal:** Separar atributos de uso interno del taller de los atributos visibles al cliente.
+3. **Mapeo claro panel de gestión vs portal:** Separar atributos de uso interno del taller de los atributos visibles al cliente.
 
 ### En `ms-workorders` (Microservicio Órdenes de Trabajo)
 1. **Endpoint de Ingreso desde Portal Cliente:**

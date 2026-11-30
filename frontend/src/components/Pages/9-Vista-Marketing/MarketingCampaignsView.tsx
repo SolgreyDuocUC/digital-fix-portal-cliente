@@ -77,10 +77,6 @@ export const MarketingCampaignsView: React.FC<MarketingCampaignsViewProps> = ({
         ? Math.max(0, Math.round(((regularPrice - promoPrice) / regularPrice) * 100))
         : 0;
 
-    const firstImage =
-      associated.find((i) => i.imageUrl)?.imageUrl ||
-      "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=800&q=80";
-
     createCampaign({
       createdBy: `${user?.fullName || "Marketing"} (${user?.department || "Operaciones Comerciales"})`,
       title: draft.name.trim(),
@@ -91,7 +87,8 @@ export const MarketingCampaignsView: React.FC<MarketingCampaignsViewProps> = ({
       promoPrice,
       regularPrice,
       validUntil: draft.endDate,
-      referencePhotoUrl: firstImage,
+      // Imagen propia de la campaña, subida a Google Drive (no se toma la de los productos).
+      referencePhotoUrl: draft.imageDriveUrl,
     });
 
     setToastMessage(

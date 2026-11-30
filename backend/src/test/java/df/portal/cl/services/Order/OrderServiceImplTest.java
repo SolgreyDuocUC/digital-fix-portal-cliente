@@ -8,7 +8,7 @@ import df.portal.cl.exceptions.ServicioExternoException;
 import df.portal.cl.model.cupones.Cupon;
 import df.portal.cl.model.cupones.TipoDescuento;
 import df.portal.cl.model.pedidos.Pedido;
-import df.portal.cl.model.productos.ProductoTienda;
+import df.portal.cl.model.productos.ItemTienda;
 import df.portal.cl.model.productos.TipoItemTienda;
 import df.portal.cl.model.usuarios.RolUsuario;
 import df.portal.cl.model.usuarios.Usuario;
@@ -20,7 +20,12 @@ import df.portal.cl.remote.ordenes.OrdenesDtos.SeguimientoOrden;
 import df.portal.cl.remote.ordenes.OrdenesTrabajoClient;
 import df.portal.cl.repository.CuponRepository;
 import df.portal.cl.repository.PedidoRepository;
+import df.portal.cl.services.Product.ItemTiendaService;
+import df.portal.cl.services.Product.ItemVendible;
 import df.portal.cl.services.Product.ProductService;
+import df.portal.cl.services.Ubicacion.UbicacionService;
+import df.portal.cl.services.Ubicacion.UbicacionService.NombreUbicacion;
+import org.springframework.transaction.support.TransactionCallback;
 import df.portal.cl.services.Promo.PromoService;
 import df.portal.cl.services.User.UserService;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,6 +59,8 @@ class OrderServiceImplTest {
 
     @Mock UserService userService;
     @Mock ProductService productService;
+    @Mock ItemTiendaService itemTiendaService;
+    @Mock UbicacionService ubicacionService;
     @Mock PromoService promoService;
     @Mock CatalogoClient catalogoClient;
     @Mock OrdenesTrabajoClient ordenesTrabajoClient;
@@ -67,7 +74,7 @@ class OrderServiceImplTest {
     @BeforeEach
     void preparar() {
         var props = new PortalProperties(List.of(), null, false, new PortalProperties.Stock(30), null);
-        service = new OrderServiceImpl(userService, productService, promoService, catalogoClient, ordenesTrabajoClient,
+        service = new OrderServiceImpl(userService, productService, itemTiendaService, ubicacionService, promoService, catalogoClient, ordenesTrabajoClient,
                 pedidoRepository, cuponRepository, transactionTemplate, props);
 
         cliente = Usuario.builder().idUsuario(1L).email("cliente@correo.cl").nombre("Andrea").apellidos("Rojas")
@@ -75,23 +82,32 @@ class OrderServiceImplTest {
                 .idComuna(13101L).rol(RolUsuario.ROLE_CLIENTE).activo(true).build();
         when(userService.obtenerEntidad(1L)).thenReturn(cliente);
 
-        // Repuesto: precio ERP 10.000 con 20 % de descuento de tienda → 8.000. Servicio: 45.000.
-        when(productService.itemVendible(TipoItemTienda.REPUESTO, 7L)).thenReturn(ProductoTienda.builder()
-                .tipoItem(TipoItemTienda.REPUESTO).idMicroservicio(7L).codigo("REP-0007").nombreBase("Interruptor 2x16A")
-                .precioBase(new BigDecimal("10000")).descuentoPorcentaje(20).stockDisponible(5).visibleEnTienda(true).build());
-        when(productService.itemVendible(TipoItemTienda.SERVICIO, 3L)).thenReturn(ProductoTienda.builder()
-                .tipoItem(TipoItemTienda.SERVICIO).idMicroservicio(3L).codigo("SRV-0003").nombreBase("Revisión de tablero")
-                .precioBase(new BigDecimal("45000")).visibleEnTienda(true).build());
+        // Precios vigentes de los microservicios: repuesto 8.000, servicio 45.000.
+        when(productService.consultar(TipoItemTienda.REPUESTO, 7L)).thenReturn(new ItemVendible(
+                TipoItemTienda.REPUESTO, 7L, "REP-0007", "Interruptor 2x16A", new BigDecimal("8000"), 5, true));
+        when(productService.consultar(TipoItemTienda.SERVICIO, 3L)).thenReturn(new ItemVendible(
+                TipoItemTienda.SERVICIO, 3L, "SRV-0003", "Revisión de tablero", new BigDecimal("45000"), null, true));
+        when(itemTiendaService.registrar(any())).thenAnswer(inv -> {
+            ItemVendible v = inv.getArgument(0);
+            return ItemTienda.builder().tipo(v.tipo()).idMicroservicio(v.idMicroservicio())
+                    .codigo(v.codigo()).nombre(v.nombre()).build();
+        });
+        when(ubicacionService.nombres(any())).thenReturn(new NombreUbicacion("Providencia", "Metropolitana"));
+        when(pedidoRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         doAnswer(inv -> {
             Consumer<TransactionStatus> accion = inv.getArgument(0);
             accion.accept(null);
             return null;
         }).when(transactionTemplate).executeWithoutResult(any());
+        when(transactionTemplate.execute(any())).thenAnswer(inv -> {
+            TransactionCallback<?> accion = inv.getArgument(0);
+            return accion.doInTransaction(null);
+        });
     }
 
     @Test
-    void crear_ReservaStockCreaLaOtYGuardaElPedidoConPreciosDelErp() {
+    void crear_ReservaStockCreaLaOtYGuardaElPedidoConPreciosVigentes() {
         when(catalogoClient.verificarYReservar(any())).thenReturn(holdExitoso());
         when(ordenesTrabajoClient.crearOrden(any())).thenReturn(ot(501L, "CREADA"));
 
@@ -121,6 +137,9 @@ class OrderServiceImplTest {
         verify(pedidoRepository).save(guardado.capture());
         assertThat(guardado.getValue().getTotal()).isEqualByComparingTo("61000");
         assertThat(guardado.getValue().getIdOrdenTrabajo()).isEqualTo(501L);
+        assertThat(guardado.getValue().getItems()).extracting(i -> i.getItem().getCodigo())
+                .containsExactly("REP-0007", "SRV-0003");
+        assertThat(respuesta.direccion()).endsWith("Providencia");
 
         assertThat(respuesta.codigoSeguimiento()).isEqualTo("OT-501");
         assertThat(respuesta.estado()).isEqualTo("CREADA");
@@ -142,6 +161,7 @@ class OrderServiceImplTest {
         assertThat(respuesta.descuento()).isEqualByComparingTo("6100");
         assertThat(respuesta.total()).isEqualByComparingTo("54900");
         assertThat(cupon.getUsosActuales()).isEqualTo(1);
+        assertThat(respuesta.codigoCupon()).isEqualTo("BIENVENIDA10");
     }
 
     @Test
@@ -190,7 +210,7 @@ class OrderServiceImplTest {
 
         List<PedidoResponseDTO> pedidos = service.misPedidos(1L);
         assertThat(pedidos).singleElement().satisfies(p -> {
-            assertThat(p.origen()).isEqualTo("ERP");
+            assertThat(p.origen()).isEqualTo("CENTRAL");
             assertThat(p.codigoSeguimiento()).isEqualTo("OT-77");
             assertThat(p.estado()).isEqualTo("ASIGNADA");
         });
@@ -210,7 +230,7 @@ class OrderServiceImplTest {
     }
 
     private static PedidoCreateDTO.DireccionDTO direccion() {
-        return new PedidoCreateDTO.DireccionDTO("Av. Providencia", "1234", "Of. 501", null, null, null, "Providencia");
+        return new PedidoCreateDTO.DireccionDTO("Av. Providencia", "1234", "Of. 501", null, null, null);
     }
 
     private static VerifyAndHoldResponse holdExitoso() {

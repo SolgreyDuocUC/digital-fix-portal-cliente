@@ -1,62 +1,36 @@
 # ==============================================================================
 # DIGITALFIX - PORTAL CLIENTE (monolito: frontend React + backend Spring Boot)
 # ==============================================================================
-# Este stack es independiente: trae su propia base de datos y no necesita que la red ni
-# los contenedores del ERP existan para arrancar. Los microservicios (ms-catalog y
-# ms-workorders) se consumen por HTTP en las URLs MS_CATALOG_URL y MS_WORKORDERS_URL.
+# Los datos viven en la misma Oracle Autonomous (OCI) del panel de gestión, en tablas PORTAL_*.
+# Los microservicios (ms-catalog y ms-workorders) se consumen por HTTP en MS_CATALOG_URL y
+# MS_WORKORDERS_URL.
 #
 # Uso:
-#   1. cp .env.example .env   (completar PORTAL_DB_PASSWORD, PORTAL_JWT_SECRET, PORTAL_API_KEY)
-#   2. Elegir cómo llegar al ERP:
-#      a) Portal solo (ERP en otro servidor o corriendo en tu IDE):
+#   1. cp .env.example .env   (completar ORACLE_DB_PASSWORD, PORTAL_JWT_SECRET, PORTAL_API_KEY)
+#   2. Copiar la wallet de Oracle (la misma de los microservicios) a backend/wallet.
+#   3. Elegir cómo llegar al panel de gestión:
+#      a) Panel en otro servidor o corriendo en tu IDE:
 #           docker compose up -d --build
 #         Por defecto llama a host.docker.internal:8088 (catalog) y :8085 (workorders), es
 #         decir, a los microservicios levantados en tu propio equipo. Cámbialo en .env.
-#      b) ERP levantado con digitalfix-infrastructure en este mismo Docker:
-#           docker compose -f docker-compose.yml -f docker-compose.erp.yml up -d --build
+#      b) Panel levantado con digitalfix-infrastructure en este mismo Docker:
+#           docker compose -f docker-compose.yml -f docker-compose.panel.yml up -d --build
 #   3. Portal: http://localhost:${PORTAL_FRONTEND_PORT:-3000}
 #      Swagger del backend: http://localhost:${PORTAL_BACKEND_PORT:-8091}/swagger-ui.html
 #
 # El navegador solo habla con el contenedor del frontend (nginx), que reenvía /api/v1 al backend.
-# Si el ERP no responde, el login, la cuenta y las reseñas siguen funcionando; la tienda y
-# "Mis órdenes" muestran un aviso de servicio no disponible.
+# Si los microservicios no responden, el login, la cuenta y las reseñas siguen funcionando;
+# la tienda y "Mis órdenes" muestran un aviso de servicio no disponible.
 # ==============================================================================
 
 name: digitalfix-portal-cliente
 
 networks:
-  # Red propia del portal: frontend ↔ backend ↔ base de datos.
+  # Red propia del portal: frontend ↔ backend.
   portal-net:
     name: digitalfix-portal-net
 
-volumes:
-  portal-db-data:
-    name: digitalfix-portal-db-data
-
 services:
-
-  # ----------------------------------------------------------------------------
-  # 1. Base de datos del portal (portal_db): usuarios, capa comercial, cupones y pedidos
-  # ----------------------------------------------------------------------------
-  portal-db:
-    image: postgres:16-alpine
-    container_name: digitalfix-portal-db
-    mem_limit: ${PORTAL_DB_MEMORY:-256m}
-    environment:
-      - POSTGRES_DB=portal_db
-      - POSTGRES_USER=${PORTAL_DB_USER:-portal}
-      - POSTGRES_PASSWORD=${PORTAL_DB_PASSWORD:?Define PORTAL_DB_PASSWORD en .env}
-    volumes:
-      - portal-db-data:/var/lib/postgresql/data
-    # Sin "ports": solo accesible por el backend.
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d portal_db"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-    networks:
-      - portal-net
-    restart: unless-stopped
 
   # ----------------------------------------------------------------------------
   # 2. Backend del portal (Spring Boot, identidad y JWT propios)
@@ -79,17 +53,18 @@ services:
       - "host.docker.internal:host-gateway"
     environment:
       - SERVER_PORT=8090
-      - SPRING_DATASOURCE_URL=jdbc:postgresql://portal-db:5432/portal_db
-      - SPRING_DATASOURCE_USERNAME=${PORTAL_DB_USER:-portal}
-      - SPRING_DATASOURCE_PASSWORD=${PORTAL_DB_PASSWORD}
-      - SPRING_JPA_DDL_AUTO=${PORTAL_JPA_DDL_AUTO:-update}
+      # Oracle Autonomous compartida con el panel de gestión (wallet montada en /app/wallet).
+      - SPRING_DATASOURCE_URL=${ORACLE_DB_URL:-jdbc:oracle:thin:@clx44joct2djmlz9_low?TNS_ADMIN=/app/wallet}
+      - SPRING_DATASOURCE_USERNAME=${ORACLE_DB_USER:-ADMIN}
+      - SPRING_DATASOURCE_PASSWORD=${ORACLE_DB_PASSWORD:?Define ORACLE_DB_PASSWORD en .env}
+      - TNS_ADMIN=/app/wallet
       - CORS_ALLOWED_ORIGINS=${PORTAL_CORS_ALLOWED_ORIGINS:-http://localhost:3000}
       - PORTAL_JWT_SECRET=${PORTAL_JWT_SECRET:?Define PORTAL_JWT_SECRET en .env (32+ caracteres)}
       - PORTAL_JWT_EXPIRACION_MINUTOS=${PORTAL_JWT_EXPIRACION_MINUTOS:-60}
       - PORTAL_JWT_EXPIRACION_REFRESH_DIAS=${PORTAL_JWT_EXPIRACION_REFRESH_DIAS:-7}
       - PORTAL_DATOS_DEMO=${PORTAL_DATOS_DEMO:-false}
       - PORTAL_MINUTOS_RESERVA_STOCK=${PORTAL_MINUTOS_RESERVA_STOCK:-30}
-      # Microservicios del ERP. docker-compose.erp.yml los cambia por los nombres de contenedor.
+      # Microservicios del panel de gestión. docker-compose.panel.yml los cambia por los nombres de contenedor.
       - MS_CATALOG_URL=${MS_CATALOG_URL:-http://host.docker.internal:8088}
       - MS_WORKORDERS_URL=${MS_WORKORDERS_URL:-http://host.docker.internal:8085}
       # Debe ser igual a PORTAL_API_KEY de ms-workorders.
@@ -98,6 +73,8 @@ services:
       - MS_TIMEOUT_LECTURA_MS=${MS_TIMEOUT_LECTURA_MS:-10000}
       - JAVA_OPTS=${JAVA_OPTS:--Djava.net.preferIPv4Stack=true}
       - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k}
+    volumes:
+      - ./backend/wallet:/app/wallet:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8090/actuator/health | grep -q UP"]
       interval: 10s
@@ -106,9 +83,6 @@ services:
       start_period: 40s
     networks:
       - portal-net
-    depends_on:
-      portal-db:
-        condition: service_healthy
     restart: unless-stopped
 
   # ----------------------------------------------------------------------------

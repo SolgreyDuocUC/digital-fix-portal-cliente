@@ -26,7 +26,7 @@ const BRANCHES = [
 
 const linkClass = "text-slate-500";
 
-/** Login del portal de trabajadores (app Angular del ERP). Se fija al compilar. */
+/** Login del portal de trabajadores (panel de gestión, app Angular). Se fija al compilar. */
 const URL_PORTAL_TRABAJADORES =
   import.meta.env.VITE_URL_PORTAL_TRABAJADORES || "http://localhost:4200/login";
 

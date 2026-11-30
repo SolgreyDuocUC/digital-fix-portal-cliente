@@ -13,7 +13,7 @@ import static df.portal.cl.remote.LlamadaRemota.ejecutar;
 
 /**
  * Cliente de la API externa de ms-workorders (header X-Portal-Api-Key, ver RestClientConfig).
- * Las órdenes que se crean aquí son OT normales del ERP: las ve y opera el portal de empleados.
+ * Las órdenes que se crean aquí son OT normales: las ve y opera el panel de gestión (operaciones).
  */
 @Component
 public class OrdenesTrabajoClient {

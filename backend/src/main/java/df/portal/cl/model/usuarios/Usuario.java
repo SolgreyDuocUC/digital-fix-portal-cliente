@@ -6,18 +6,14 @@ import lombok.*;
 import java.time.OffsetDateTime;
 
 /**
- * Usuario del Portal (Cliente, Vendedor o Marketing). Identidad local, desacoplada del
- * Entra ID del ERP: la contraseña se guarda con BCrypt y el portal emite su propio JWT.
+ * Usuario del portal: cliente o equipo comercial (vendedor, marketing, jefe de ventas).
+ * Identidad propia del portal: la contraseña se guarda con BCrypt y el portal emite su JWT.
  *
- * El RUT es la llave con la que el portal se encuentra con el ERP: ms-workorders reutiliza o crea
- * al cliente por RUT al recibir el primer pedido.
+ * El RUT es la llave con la que ms-workorders reconoce al cliente al recibir su primer pedido.
+ * De la comuna solo se guarda el ID (el catálogo de comunas y regiones es de ms-workorders).
  */
 @Entity
-@Table(name = "usuario_portal",
-        uniqueConstraints = {
-                @UniqueConstraint(name = "uk_usuario_email", columnNames = "email"),
-                @UniqueConstraint(name = "uk_usuario_rut", columnNames = "rut")
-        })
+@Table(name = "PORTAL_USUARIO")
 @Getter
 @Setter
 @Builder
@@ -29,8 +25,8 @@ public class Usuario {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long idUsuario;
 
-    /** Formato "12.345.678-5" (ver RutUtil). Obligatorio para clientes. */
-    @Column(length = 12)
+    /** Formato 12.345.678-5. Solo clientes; el equipo comercial no lo necesita. */
+    @Column(length = 12, unique = true)
     private String rut;
 
     @Column(nullable = false, length = 80)
@@ -39,36 +35,30 @@ public class Usuario {
     @Column(length = 80)
     private String apellidos;
 
-    @Column(nullable = false, length = 254)
+    /** Si el cliente es empresa o condominio: con este nombre se registra en la orden de trabajo. */
+    @Column(length = 150)
+    private String razonSocial;
+
+    @Column(nullable = false, length = 254, unique = true)
     private String email;
 
-    /** Hash BCrypt; nunca la contraseña en claro. */
-    @Column(nullable = false, length = 100)
+    /** Hash BCrypt, nunca la contraseña en claro. */
+    @Column(name = "PASSWORD_HASH", nullable = false, length = 100)
     private String password;
 
     @Column(length = 20)
     private String telefono;
 
-    /** Dirección de atención por defecto (texto libre) y su comuna en el catálogo de ms-workorders. */
     @Column(length = 200)
     private String direccion;
 
     private Long idComuna;
 
-    @Column(length = 80)
-    private String comuna;
-
-    @Column(length = 80)
-    private String region;
-
-    /** En caso de ser empresa / condominio cliente. */
-    @Column(length = 150)
-    private String razonSocial;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private RolUsuario rol;
 
+    @Column(nullable = false)
     private boolean activo;
 
     @Column(nullable = false)
@@ -76,7 +66,6 @@ public class Usuario {
 
     private OffsetDateTime fechaActualizacion;
 
-    /** Nombre con el que se identifica ante el ERP: la razón social si es empresa. */
     public String getNombreCompleto() {
         if (apellidos == null || apellidos.isBlank()) {
             return nombre;
@@ -84,7 +73,8 @@ public class Usuario {
         return nombre + " " + apellidos;
     }
 
-    public String getNombreParaErp() {
+    /** Nombre con que se registra al cliente en la orden de trabajo: razón social o nombre completo. */
+    public String getNombreCliente() {
         return razonSocial != null && !razonSocial.isBlank() ? razonSocial : getNombreCompleto();
     }
 

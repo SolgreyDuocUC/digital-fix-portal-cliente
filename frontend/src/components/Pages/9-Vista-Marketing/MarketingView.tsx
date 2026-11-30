@@ -72,7 +72,7 @@ export const MarketingView: React.FC = () => {
   // Abrir modal para un ítem
   const openEditModal = (item: ElectricalProduct) => {
     setSelectedItem(item);
-    setDriveUrlInput(updatedPayloads[item.id] || "");
+    setDriveUrlInput("");
     setCustomBadge(item.highlightBadge || "");
     setCustomDiscount(0);
   };
@@ -92,9 +92,8 @@ export const MarketingView: React.FC = () => {
   const previewItem: ElectricalProduct | null = selectedItem
     ? {
         ...selectedItem,
-        imageUrl: isValidDrive
-          ? directCdnUrl
-          : updatedPayloads[selectedItem.id] || selectedItem.imageUrl,
+        // Solo la imagen nueva que se está pegando: no se reutiliza la anterior.
+        imageUrl: isValidDrive ? directCdnUrl : "",
         highlightBadge: customBadge.trim() || selectedItem.highlightBadge,
         originalPrice:
           customDiscount > 0
@@ -125,7 +124,7 @@ export const MarketingView: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6 sm:py-8 space-y-5 animate-fadeIn">
-      {/* Cabecera estilo ERP */}
+      {/* Cabecera */}
       <header className="page-head mb-0">
         <div>
           <h1>Imágenes de catálogo</h1>

@@ -1,14 +1,15 @@
 package df.portal.cl.model.pedidos;
 
-import df.portal.cl.model.productos.TipoItemTienda;
+import df.portal.cl.model.productos.ItemTienda;
 import jakarta.persistence.*;
 import lombok.*;
 
 import java.math.BigDecimal;
 
-/** Línea del pedido con el precio efectivamente cobrado (precio del ERP con el descuento de tienda vigente). */
+/** Línea de un pedido. El precio unitario es el cobrado en ese pedido (dato histórico). */
 @Entity
-@Table(name = "pedido_item")
+@Table(name = "PORTAL_PEDIDO_ITEM",
+        uniqueConstraints = @UniqueConstraint(name = "UK_PORTAL_PEDIDO_ITEM", columnNames = {"ID_PEDIDO", "ID_ITEM"}))
 @Getter
 @Setter
 @Builder
@@ -21,22 +22,12 @@ public class PedidoItem {
     private Long idPedidoItem;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "id_pedido", nullable = false)
+    @JoinColumn(name = "ID_PEDIDO", nullable = false)
     private Pedido pedido;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private TipoItemTienda tipoItem;
-
-    /** idRepuesto (ms-catalog) o idServicio (ms-workorders). */
-    @Column(nullable = false)
-    private Long idMicroservicio;
-
-    @Column(length = 30)
-    private String codigo;
-
-    @Column(nullable = false, length = 150)
-    private String nombre;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "ID_ITEM", nullable = false)
+    private ItemTienda item;
 
     @Column(nullable = false)
     private Integer cantidad;

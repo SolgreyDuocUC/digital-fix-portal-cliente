@@ -4,6 +4,7 @@ import { useCatalog } from "@/hooks/useCatalog";
 import { useCommercial } from "@/contexts/CommercialContext";
 import { pickFeatured, uniqueBrands } from "@/utils/catalog";
 import { formatPrice } from "@/utils/currency";
+import { driveImageOrEmpty } from "@/utils/googleDrive";
 import { CatalogView, QuickCategory } from "@/types/catalog";
 import { HOME_HERO, HOME_BENEFITS } from "@/mocks/home";
 import { PageShell } from "@/components/Pages/2-Catalog/PageShell";
@@ -60,7 +61,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenOrderTrack
   const activeCampaign = campaigns.find((c) => c.status === "APROBADA");
 
   // =========================================================================
-  // SLIDES DEL CARRUSEL: Pega aquí los links de imágenes que te pase Marketing
+  // SLIDES DEL CARRUSEL: las imágenes vienen SOLO de Google Drive (driveImageOrEmpty
+  // descarta cualquier otro origen). Marketing sube una imagen nueva por cada cambio.
   // =========================================================================
   const carouselSlides = useMemo<CarouselSlide[]>(() => {
     const slides: CarouselSlide[] = [];
@@ -72,13 +74,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenOrderTrack
         badge: `Oferta Especial · -${activeCampaign.discountPercentage}% OFF`,
         title: `${activeCampaign.title} por ${formatPrice(activeCampaign.promoPrice)}`,
         subtitle: `${activeCampaign.description} (Antes ${formatPrice(activeCampaign.regularPrice)}).`,
-        imageUrl: "", // <-- Opcional: pega aquí link de imagen para campañas aprobadas
+        // Imagen que Marketing subió a Google Drive para esta campaña.
+        imageUrl: driveImageOrEmpty(activeCampaign.referencePhotoUrl),
         ctaLabel: "Aprovechar oferta",
         onAction: () => onNavigate("services"),
       });
     }
 
-    // 2. Banners fijos de Marketing (reemplaza los imageUrl con los links reales)
+    // 2. Banners fijos de Marketing (pega en driveImageOrEmpty el link de Google Drive)
     slides.push(
       {
         id: "slide-mantencion",
@@ -86,8 +89,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenOrderTrack
         title: "Mantención eléctrica certificada SEC",
         subtitle:
           "Evita cortes y fallas críticas con revisión completa de tableros, protecciones y puesta a tierra.",
-        imageUrl: "", // <-- PEGA AQUÍ EL LINK DE IMAGEN 1 (ej. "https://.../banner-1.jpg")
-        mobileImageUrl: "", // <-- Opcional: link versión móvil
+        imageUrl: driveImageOrEmpty(""), // <-- Link de Google Drive del banner 1
+        mobileImageUrl: driveImageOrEmpty(""), // <-- Opcional: link de Drive versión móvil
         ctaLabel: "Agendar mantención",
         onAction: () => onNavigate("services", "Todos"),
       },
@@ -97,7 +100,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenOrderTrack
         title: "Repuestos originales y equipamiento profesional",
         subtitle:
           "Despacho rápido o retiro coordinado con garantía escrita de 6 meses en toda la línea.",
-        imageUrl: "", // <-- PEGA AQUÍ EL LINK DE IMAGEN 2 (ej. "https://.../banner-2.jpg")
+        imageUrl: driveImageOrEmpty(""), // <-- Link de Google Drive del banner 2
         ctaLabel: "Ver repuestos",
         onAction: () => onNavigate("products"),
       },
@@ -107,7 +110,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenOrderTrack
         title: "Cuadrillas técnicas en terreno todo el año",
         subtitle:
           "Diagnóstico rápido y solución definitiva para emergencias domiciliarias y comerciales.",
-        imageUrl: "", // <-- PEGA AQUÍ EL LINK DE IMAGEN 3 (ej. "https://.../banner-3.jpg")
+        imageUrl: driveImageOrEmpty(""), // <-- Link de Google Drive del banner 3
         ctaLabel: "Solicitar cuadrilla",
         onAction: () => onNavigate("services", "Todos"),
       }

@@ -42,6 +42,7 @@ jobs:
             --exclude='.git' \
             --exclude='.github' \
             --exclude='.env' \
+            --exclude='backend/wallet' \
             --exclude='frontend/node_modules' \
             --exclude='frontend/.env*' \
             ./ ${{ secrets.CONTABO_USER }}@${{ secrets.CONTABO_HOST }}:${{ secrets.CONTABO_DEPLOY_PATH }}/
@@ -51,7 +52,7 @@ jobs:
       # ------------------------------------------------------------------ #
       - name: Escribir .env de producción en el servidor
         env:
-          DB_PASS: ${{ secrets.PORTAL_DB_PASSWORD }}
+          DB_PASS: ${{ secrets.ORACLE_DB_PASSWORD }}
           JWT_SECRET: ${{ secrets.PORTAL_JWT_SECRET }}
           API_KEY: ${{ secrets.PORTAL_API_KEY }}
           MS_CATALOG: ${{ secrets.MS_CATALOG_URL }}
@@ -60,8 +61,8 @@ jobs:
           printf '%s\n' \
             "PORTAL_FRONTEND_PORT=3000" \
             "PORTAL_BACKEND_PORT=8091" \
-            "PORTAL_DB_USER=portal" \
-            "PORTAL_DB_PASSWORD=${DB_PASS}" \
+            "ORACLE_DB_USER=ADMIN" \
+            "ORACLE_DB_PASSWORD=${DB_PASS}" \
             "PORTAL_JWT_SECRET=${JWT_SECRET}" \
             "PORTAL_API_KEY=${API_KEY}" \
             "PORTAL_DATOS_DEMO=false" \
@@ -69,7 +70,6 @@ jobs:
             "MS_CATALOG_URL=${MS_CATALOG}" \
             "MS_WORKORDERS_URL=${MS_WORKORDERS}" \
             "PORTAL_URL_TRABAJADORES=https://digital-fix-cl.duckdns.org/login" \
-            "PORTAL_DB_MEMORY=256m" \
             "PORTAL_BACKEND_MEMORY=448m" \
             "PORTAL_FRONTEND_MEMORY=64m" \
           | ssh ${{ secrets.CONTABO_USER }}@${{ secrets.CONTABO_HOST }} \
@@ -78,6 +78,20 @@ jobs:
       # ------------------------------------------------------------------ #
       # 5. Reconstruir y reiniciar los contenedores en Contabo
       # ------------------------------------------------------------------ #
+      # Wallet de Oracle (la misma de los microservicios): secreto ORACLE_WALLET_TGZ_B64 con
+      #   tar -czf - -C <carpeta-wallet> . | base64 -w0
+      # Si el secreto no existe, se conserva la wallet que ya esté en el servidor.
+      - name: Instalar wallet de Oracle
+        env:
+          WALLET_B64: ${{ secrets.ORACLE_WALLET_TGZ_B64 }}
+        run: |
+          if [ -n "$WALLET_B64" ]; then
+            echo "$WALLET_B64" | base64 -d | ssh ${{ secrets.CONTABO_USER }}@${{ secrets.CONTABO_HOST }} \
+              "mkdir -p ${{ secrets.CONTABO_DEPLOY_PATH }}/backend/wallet && \
+               tar -xzf - -C ${{ secrets.CONTABO_DEPLOY_PATH }}/backend/wallet && \
+               chmod -R a+rX ${{ secrets.CONTABO_DEPLOY_PATH }}/backend/wallet"
+          fi
+
       - name: Reconstruir y levantar contenedores
         run: |
           ssh ${{ secrets.CONTABO_USER }}@${{ secrets.CONTABO_HOST }} \

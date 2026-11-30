@@ -53,14 +53,12 @@ public class ReseniaController {
     }
 
     @Operation(summary = "Publicar una nueva reseña de cliente",
-            description = "Permite a un cliente calificar un servicio o repuesto adquirido. Si está autenticado, se asocia a su cuenta.")
+            description = "El cliente con sesión iniciada califica un servicio o repuesto. Su nombre y comuna salen de su cuenta.")
     @PostMapping
     public ResponseEntity<ReseniaResponseDTO> crear(
             @Valid @RequestBody CrearReseniaDTO dto,
             @AuthenticationPrincipal UsuarioAutenticado usuario) {
-        Long idUsuario = usuario != null ? usuario.id() : null;
-        ReseniaResponseDTO response = reseniaService.crear(dto, idUsuario);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        return ResponseEntity.status(HttpStatus.CREATED).body(reseniaService.crear(dto, usuario.id()));
     }
 
     // =========================================================================
@@ -90,8 +88,7 @@ public class ReseniaController {
             @PathVariable Long idResenia,
             @Valid @RequestBody RegistrarAccionMejoraDTO dto,
             @AuthenticationPrincipal UsuarioAutenticado usuario) {
-        String usuarioAdmin = usuario != null ? usuario.nombre() : "Jefatura Comercial";
-        return ResponseEntity.ok(reseniaService.registrarAccionMejora(idResenia, dto, usuarioAdmin));
+        return ResponseEntity.ok(reseniaService.registrarAccionMejora(idResenia, dto, usuario.id()));
     }
 
     @Operation(summary = "[Admin] Cambiar estado de moderación de una reseña",

@@ -6,7 +6,7 @@ import { api } from "./api";
 interface PedidoResponseDTO {
   /** null en las OT que creó la central (no pasaron por la tienda). */
   codigo: string | null;
-  origen: "PORTAL" | "ERP";
+  origen: "PORTAL" | "CENTRAL";
   idOrdenTrabajo: number | null;
   codigoSeguimiento: string | null;
   fechaCreacion: string;
@@ -64,7 +64,7 @@ const toOrder = (p: PedidoResponseDTO, clientName: string, clientRut: string): C
   const first = items[0];
   const title =
     items.length === 0
-      ? p.origen === "ERP"
+      ? p.origen === "CENTRAL"
         ? "Atención creada por la central"
         : "Pedido"
       : items.length === 1
@@ -82,7 +82,7 @@ const toOrder = (p: PedidoResponseDTO, clientName: string, clientRut: string): C
     statusLabel: p.estadoEtiqueta ?? undefined,
     liveTracking: p.seguimientoEnVivo,
     serviceTitle: title,
-    categoryBadge: p.origen === "ERP" ? "Creada por la central" : "Compra en el portal",
+    categoryBadge: p.origen === "CENTRAL" ? "Creada por la central" : "Compra en el portal",
     address: p.direccion ?? "",
     commune: "",
     clientRut,
@@ -109,7 +109,7 @@ const toOrder = (p: PedidoResponseDTO, clientName: string, clientRut: string): C
 };
 
 /**
- * Envía el carrito al backend: toma los precios del ERP, reserva el stock en ms-catalog y crea la
+ * Envía el carrito al backend: toma los precios vigentes, reserva el stock en ms-catalog y crea la
  * Orden de Trabajo en ms-workorders (visible al instante en el portal de empleados).
  */
 export async function createOrder(

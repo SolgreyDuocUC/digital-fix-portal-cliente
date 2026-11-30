@@ -79,9 +79,9 @@ public class SpringSecurityConfig {
                         .requestMatchers("/api/v1/stock/**").hasRole("CLIENTE")
                         .requestMatchers("/api/v1/orders", "/api/v1/orders/**").hasRole("CLIENTE")
 
-                        /** RESEÑAS Y FEEDBACK – público para consulta y creación de clientes, admin para gestión */
+                        /** RESEÑAS – consulta pública, las escribe un cliente con sesión y las modera el equipo comercial */
                         .requestMatchers(HttpMethod.GET, "/api/v1/resenias/item/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/resenias").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/resenias").hasRole("CLIENTE")
                         .requestMatchers("/api/v1/resenias/admin/**").hasAnyRole("MARKETING", "VENDEDOR", "JEFE_VENTAS")
 
                         /** PERFIL PROPIO */

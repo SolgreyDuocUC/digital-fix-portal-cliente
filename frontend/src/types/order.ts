@@ -32,8 +32,8 @@ export interface ClientOrder {
   id: string;
   /** Código de seguimiento de la Orden de Trabajo en ms-workorders (OT-123). */
   trackingCode?: string;
-  /** PORTAL: comprado en la tienda · ERP: OT creada por la central para este cliente. */
-  origin?: "PORTAL" | "ERP";
+  /** PORTAL: comprado en la tienda · CENTRAL: OT creada por la central para este cliente. */
+  origin?: "PORTAL" | "CENTRAL";
   statusLabel?: string;
   /** false si ms-workorders no respondió y el estado es el último conocido. */
   liveTracking?: boolean;
