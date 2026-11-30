@@ -10,7 +10,10 @@ import df.portal.cl.remote.ordenes.OrdenesDtos.ServicioRemoto;
 import df.portal.cl.remote.ordenes.OrdenesTrabajoClient;
 import df.portal.cl.repository.CuponRepository;
 import df.portal.cl.repository.PedidoRepository;
-import df.portal.cl.repository.ProductoTiendaRepository;
+import df.portal.cl.repository.ItemTiendaRepository;
+import df.portal.cl.repository.ReseniaRepository;
+import df.portal.cl.remote.ordenes.OrdenesDtos.ComunaRemota;
+import df.portal.cl.remote.ordenes.OrdenesDtos.RegionRemota;
 import df.portal.cl.repository.UsuarioRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,7 +55,8 @@ class PortalApiIntegracionTest {
     @Autowired MockMvc mockMvc;
     @Autowired UsuarioRepository usuarioRepository;
     @Autowired PedidoRepository pedidoRepository;
-    @Autowired ProductoTiendaRepository productoTiendaRepository;
+    @Autowired ItemTiendaRepository itemTiendaRepository;
+    @Autowired ReseniaRepository reseniaRepository;
     @Autowired CuponRepository cuponRepository;
     @Autowired PasswordEncoder passwordEncoder;
 
@@ -61,30 +65,19 @@ class PortalApiIntegracionTest {
 
     @BeforeEach
     void limpiar() {
+        reseniaRepository.deleteAll();
         pedidoRepository.deleteAll();
-        usuarioRepository.deleteAll();
-        productoTiendaRepository.deleteAll();
+        itemTiendaRepository.deleteAll();
         cuponRepository.deleteAll();
+        usuarioRepository.deleteAll();
         var interruptor = new ProductoCatalogo(7L, "REP-0007", "Interruptor termomagnético 2x16A", "Curva C",
                 "Protecciones Eléctricas", new BigDecimal("8990"), 12, true, "UNIDAD", true, "Schneider");
         when(catalogoClient.listarProductos()).thenReturn(List.of(interruptor));
         when(catalogoClient.obtenerProducto(7L)).thenReturn(interruptor);
         when(ordenesTrabajoClient.listarServicios()).thenReturn(List.of(
                 new ServicioRemoto(3L, "SRV-0003", "Revisión de tablero eléctrico", "Diagnóstico", new BigDecimal("45000"))));
-    }
-
-    @Test
-    void catalogoEsPublicoYCombinaRepuestosYServiciosDelErp() throws Exception {
-        mockMvc.perform(get("/api/v1/products"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].codigo").value("REP-0007"))
-                .andExpect(jsonPath("$[0].precio").value(8990))
-                .andExpect(jsonPath("$[0].stock").value(12))
-                .andExpect(jsonPath("$[0].disponible").value(true));
-        mockMvc.perform(get("/api/v1/products/services"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].tipo").value("SERVICIO"))
-                .andExpect(jsonPath("$[0].precio").value(45000));
+        when(ordenesTrabajoClient.listarRegiones()).thenReturn(List.of(new RegionRemota(13L, "Metropolitana", "XIII")));
+        when(ordenesTrabajoClient.listarComunas(13L)).thenReturn(List.of(new ComunaRemota(13123L, "Providencia")));
     }
 
     @Test
@@ -126,32 +119,22 @@ class PortalApiIntegracionTest {
         String cliente = login("cliente@correo.cl", "Clave12345");
         String marketing = login("mkt@correo.cl", "Clave12345");
 
-        // El cliente no gestiona la tienda ni los cupones; Marketing no compra.
-        mockMvc.perform(get("/api/v1/products/tienda").header("Authorization", "Bearer " + cliente))
-                .andExpect(status().isForbidden());
+        // El cliente no gestiona cupones ni modera reseñas; Marketing no compra ni escribe reseñas.
         mockMvc.perform(get("/api/v1/promo-codes").header("Authorization", "Bearer " + cliente))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/resenias/admin").header("Authorization", "Bearer " + cliente))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/orders/my-orders").header("Authorization", "Bearer " + marketing))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/resenias").header("Authorization", "Bearer " + marketing)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idMicroservicio\":3,\"tipoItem\":\"SERVICIO\",\"calificacion\":5,\"comentario\":\"x\"}"))
+                .andExpect(status().isForbidden());
 
-        mockMvc.perform(get("/api/v1/products/tienda").header("Authorization", "Bearer " + marketing))
+        mockMvc.perform(get("/api/v1/promo-codes").header("Authorization", "Bearer " + marketing))
                 .andExpect(status().isOk());
-    }
-
-    @Test
-    void marketingOcultaUnRepuestoYDejaDeVenderse() throws Exception {
-        crearUsuario("mkt@correo.cl", RolUsuario.ROLE_MARKETING, null);
-        String marketing = login("mkt@correo.cl", "Clave12345");
-
-        mockMvc.perform(put("/api/v1/products/tienda/REPUESTO/7").header("Authorization", "Bearer " + marketing)
-                        .contentType(MediaType.APPLICATION_JSON).content("""
-                        {"imagenDriveUrl":"https://drive.google.com/file/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OIvE2e104/view",
-                         "badgePromocional":"OFERTA","descuentoPorcentaje":10,"visibleEnTienda":false}"""))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.precioFinal").value(8091))
-                .andExpect(jsonPath("$.imagenDirectaUrl").value(org.hamcrest.Matchers.startsWith("https://lh3.googleusercontent.com/d/")));
-
-        mockMvc.perform(get("/api/v1/products")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/api/v1/resenias/admin").header("Authorization", "Bearer " + marketing))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -175,7 +158,9 @@ class PortalApiIntegracionTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.codigoSeguimiento").value("OT-900"))
                 .andExpect(jsonPath("$.total").value(62980))
-                .andExpect(jsonPath("$.items.length()").value(2));
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].codigo").value("REP-0007"))
+                .andExpect(jsonPath("$.direccion").value("Av. Providencia 1234, Providencia"));
 
         mockMvc.perform(get("/api/v1/orders/my-orders").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -185,6 +170,47 @@ class PortalApiIntegracionTest {
 
         assertThat(pedidoRepository.findByUsuario_IdUsuarioOrderByFechaCreacionDesc(usuario.getIdUsuario()))
                 .singleElement().satisfies(p -> assertThat(p.getIdOrdenTrabajo()).isEqualTo(900L));
+    }
+
+    @Test
+    void reseniaDeClienteConCompraVerificadaYPlanDeMejora() throws Exception {
+        Usuario cliente = crearUsuario("cliente@correo.cl", RolUsuario.ROLE_CLIENTE, "76.543.210-3");
+        cliente.setIdComuna(13123L);
+        usuarioRepository.save(cliente);
+        crearUsuario("jefe@correo.cl", RolUsuario.ROLE_JEFE_VENTAS, null);
+        String token = login("cliente@correo.cl", "Clave12345");
+        String jefe = login("jefe@correo.cl", "Clave12345");
+
+        // Sin sesión no se puede reseñar.
+        mockMvc.perform(post("/api/v1/resenias").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idMicroservicio\":3,\"tipoItem\":\"SERVICIO\",\"calificacion\":5,\"comentario\":\"x\"}"))
+                .andExpect(status().isUnauthorized());
+
+        String creada = mockMvc.perform(post("/api/v1/resenias").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"idMicroservicio":3,"tipoItem":"SERVICIO","calificacion":2,
+                         "comentario":"Llegaron tarde, pero resolvieron bien."}"""))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.nombreItem").value("Revisión de tablero eléctrico"))
+                .andExpect(jsonPath("$.nombreCliente").value("Prueba"))
+                .andExpect(jsonPath("$.comuna").value("Providencia"))
+                .andExpect(jsonPath("$.categoria").value("CRITICA"))
+                .andExpect(jsonPath("$.compraVerificada").value(false))
+                .andReturn().getResponse().getContentAsString();
+        Matcher id = Pattern.compile("\"idResenia\"\\s*:\\s*(\\d+)").matcher(creada);
+        assertThat(id.find()).isTrue();
+
+        mockMvc.perform(get("/api/v1/resenias/item/SERVICIO/3/resumen"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalResenias").value(1))
+                .andExpect(jsonPath("$.totalCriticas").value(1));
+
+        mockMvc.perform(patch("/api/v1/resenias/admin/" + id.group(1) + "/accion-mejora")
+                        .header("Authorization", "Bearer " + jefe).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"planAccionMejora\":\"Cuadrilla de respaldo en Providencia\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.usuarioAccionMejora").value("Prueba"))
+                .andExpect(jsonPath("$.planAccionMejora").value("Cuadrilla de respaldo en Providencia"));
     }
 
     // ---------------------------------------------------------------------

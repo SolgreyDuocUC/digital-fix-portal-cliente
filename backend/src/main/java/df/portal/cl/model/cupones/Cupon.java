@@ -13,7 +13,7 @@ import java.time.OffsetDateTime;
  * (ms-catalog / ms-workorders), solo descuenta sobre el total del pedido en el portal.
  */
 @Entity
-@Table(name = "cupon", uniqueConstraints = @UniqueConstraint(name = "uk_cupon_codigo", columnNames = "codigo"))
+@Table(name = "PORTAL_CUPON")
 @Getter
 @Setter
 @Builder

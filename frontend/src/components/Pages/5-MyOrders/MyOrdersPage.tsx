@@ -167,7 +167,7 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({ onLogin, onGoToCatal
               <header className="px-5 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
                 <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs">
                   <div>
-                    <dt className="eyebrow">{order.origin === "ERP" ? "Orden de trabajo" : "Pedido"}</dt>
+                    <dt className="eyebrow">{order.origin === "CENTRAL" ? "Orden de trabajo" : "Pedido"}</dt>
                     <dd className="font-semibold text-slate-900">{order.id}</dd>
                   </div>
                   {order.trackingCode && order.trackingCode !== order.id && (
@@ -196,7 +196,7 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({ onLogin, onGoToCatal
                     <h2 className="text-base font-semibold text-slate-900">{order.serviceTitle}</h2>
                     {order.address && <p className="text-xs text-slate-500 mt-0.5">{order.address}</p>}
                   </div>
-                  {order.origin === "ERP" && (
+                  {order.origin === "CENTRAL" && (
                     <span className="badge bg-slate-100 text-slate-600">Registrada por la central</span>
                   )}
                 </div>

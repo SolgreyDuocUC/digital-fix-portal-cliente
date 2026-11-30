@@ -44,6 +44,31 @@ export function resolveDriveImageUrl(url?: string | null): string {
 }
 
 /**
+ * Indica si el texto es un enlace de Google Drive del que se puede sacar el archivo.
+ */
+export function isValidDriveImageLink(url?: string | null): boolean {
+  return extractDriveFileId(url) !== null;
+}
+
+/**
+ * URL lista para <img>, SOLO si el enlace es de Google Drive. Cualquier otro origen
+ * (bancos de imágenes, URLs directas, imágenes recicladas) devuelve "" y no se muestra:
+ * las imágenes del portal se suben siempre a Drive.
+ */
+export function driveImageOrEmpty(url?: string | null): string {
+  const fileId = extractDriveFileId(url);
+  return fileId ? `https://lh3.googleusercontent.com/d/${fileId}` : "";
+}
+
+/**
+ * Deja vacío un enlace guardado que no sea de Google Drive (por ejemplo, datos
+ * antiguos del navegador con imágenes de otros sitios).
+ */
+export function keepOnlyDriveLink(url?: string | null): string {
+  return isValidDriveImageLink(url) ? (url as string).trim() : "";
+}
+
+/**
  * Retorna URL alternativa export=view para casos donde se prefiera endpoint directo de Google Drive.
  */
 export function toDriveExportViewUrl(url?: string | null): string {

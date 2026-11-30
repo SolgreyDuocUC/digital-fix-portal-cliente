@@ -1,10 +1,11 @@
-# Pruebas: base en memoria, secreto fijo y microservicios simulados (@MockitoBean de los clientes remotos).
+# Pruebas: H2 en memoria en modo Oracle con las mismas migraciones de Flyway que producción,
+# secreto fijo y microservicios simulados (@MockitoBean de los clientes remotos).
 spring:
   datasource:
-    url: jdbc:h2:mem:portal_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
-  jpa:
-    hibernate:
-      ddl-auto: create-drop
+    url: jdbc:h2:mem:portal_test;MODE=Oracle;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
 
 portal:
   jwt:

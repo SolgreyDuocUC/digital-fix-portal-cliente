@@ -9,6 +9,7 @@ import {
 } from "../types/commercial";
 import { useOrders } from "./OrderContext";
 import { ClientOrder, ClientOrderItem } from "../types/order";
+import { keepOnlyDriveLink } from "../utils/googleDrive";
 
 interface CommercialContextType {
   quotes: CommercialQuote[];
@@ -194,7 +195,7 @@ const INITIAL_CAMPAIGNS: MarketingCampaign[] = [
     regularPrice: 99990,
     promoPrice: 69990,
     validUntil: "2026-11-28",
-    referencePhotoUrl: "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=800&q=80",
+    referencePhotoUrl: "", // Sin imagen precargada: se sube a Google Drive
     status: "APROBADA",
     reviewedBy: "Carlos Henríquez (Jefe de Ventas)",
     reviewedAt: "2026-11-16T11:00:00Z",
@@ -212,7 +213,7 @@ const INITIAL_CAMPAIGNS: MarketingCampaign[] = [
     regularPrice: 220000,
     promoPrice: 175990,
     validUntil: "2026-12-15",
-    referencePhotoUrl: "https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80",
+    referencePhotoUrl: "", // Sin imagen precargada: se sube a Google Drive
     status: "PENDIENTE_APROBACION",
   },
 ];
@@ -282,8 +283,8 @@ const INITIAL_OPERATIONAL_ITEMS: OperationalProductCatalogItem[] = [
     stock: 99,
     isService: true,
     restrictedCommunes: [],
-    imageUrl: "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=800&q=80",
-    hasMandatoryImage: true,
+    imageUrl: "", // Marketing debe subir la imagen a Google Drive
+    hasMandatoryImage: false,
     reviewCount: 42,
     averageRating: 4.8,
   },
@@ -298,8 +299,8 @@ const INITIAL_OPERATIONAL_ITEMS: OperationalProductCatalogItem[] = [
     stock: 99,
     isService: true,
     restrictedCommunes: [],
-    imageUrl: "https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=800&q=80",
-    hasMandatoryImage: true,
+    imageUrl: "", // Marketing debe subir la imagen a Google Drive
+    hasMandatoryImage: false,
     reviewCount: 38,
     averageRating: 4.9,
   },
@@ -314,8 +315,8 @@ const INITIAL_OPERATIONAL_ITEMS: OperationalProductCatalogItem[] = [
     stock: 99,
     isService: true,
     restrictedCommunes: [],
-    imageUrl: "https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80",
-    hasMandatoryImage: true,
+    imageUrl: "", // Marketing debe subir la imagen a Google Drive
+    hasMandatoryImage: false,
     reviewCount: 19,
     averageRating: 4.7,
   },
@@ -330,8 +331,8 @@ const INITIAL_OPERATIONAL_ITEMS: OperationalProductCatalogItem[] = [
     stock: 99,
     isService: true,
     restrictedCommunes: ["San José de Maipo"], // Restringido en zonas de difícil acceso
-    imageUrl: "https://images.unsplash.com/photo-1581092335397-9583fe92d232?auto=format&fit=crop&w=800&q=80",
-    hasMandatoryImage: true,
+    imageUrl: "", // Marketing debe subir la imagen a Google Drive
+    hasMandatoryImage: false,
     reviewCount: 15,
     averageRating: 4.6,
   },
@@ -346,8 +347,8 @@ const INITIAL_OPERATIONAL_ITEMS: OperationalProductCatalogItem[] = [
     stock: 24,
     isService: false,
     restrictedCommunes: [],
-    imageUrl: "https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=800&q=80",
-    hasMandatoryImage: true,
+    imageUrl: "", // Marketing debe subir la imagen a Google Drive
+    hasMandatoryImage: false,
     reviewCount: 28,
     averageRating: 4.9,
   },
@@ -362,8 +363,8 @@ const INITIAL_OPERATIONAL_ITEMS: OperationalProductCatalogItem[] = [
     stock: 45,
     isService: false,
     restrictedCommunes: [],
-    imageUrl: "https://images.unsplash.com/photo-1581092334651-ddf26d9a09d0?auto=format&fit=crop&w=800&q=80",
-    hasMandatoryImage: true,
+    imageUrl: "", // Marketing debe subir la imagen a Google Drive
+    hasMandatoryImage: false,
     reviewCount: 31,
     averageRating: 4.8,
   },
@@ -399,10 +400,13 @@ export const CommercialProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   });
 
+  // Al cargar lo guardado en el navegador se descarta toda imagen que no venga de
+  // Google Drive (datos antiguos con imágenes de otros sitios).
   const [campaigns, setCampaigns] = useState<MarketingCampaign[]>(() => {
     try {
       const stored = localStorage.getItem(CAMPAIGNS_STORAGE_KEY);
-      return stored ? JSON.parse(stored) : INITIAL_CAMPAIGNS;
+      const list: MarketingCampaign[] = stored ? JSON.parse(stored) : INITIAL_CAMPAIGNS;
+      return list.map((c) => ({ ...c, referencePhotoUrl: keepOnlyDriveLink(c.referencePhotoUrl) }));
     } catch {
       return INITIAL_CAMPAIGNS;
     }
@@ -420,7 +424,11 @@ export const CommercialProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [operationalItems, setOperationalItems] = useState<OperationalProductCatalogItem[]>(() => {
     try {
       const stored = localStorage.getItem(OP_ITEMS_STORAGE_KEY);
-      return stored ? JSON.parse(stored) : INITIAL_OPERATIONAL_ITEMS;
+      const list: OperationalProductCatalogItem[] = stored ? JSON.parse(stored) : INITIAL_OPERATIONAL_ITEMS;
+      return list.map((item) => {
+        const imageUrl = keepOnlyDriveLink(item.imageUrl);
+        return { ...item, imageUrl, hasMandatoryImage: Boolean(imageUrl) };
+      });
     } catch {
       return INITIAL_OPERATIONAL_ITEMS;
     }
@@ -639,6 +647,7 @@ export const CommercialProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   ): MarketingCampaign => {
     const newCampaign: MarketingCampaign = {
       ...campaignData,
+      referencePhotoUrl: keepOnlyDriveLink(campaignData.referencePhotoUrl),
       id: `CMP-2026-${Math.floor(100 + Math.random() * 900)}`,
       createdAt: new Date().toISOString(),
       status: "PENDIENTE_APROBACION",
@@ -697,13 +706,15 @@ export const CommercialProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     imageUrl: string,
     newDescription?: string
   ): boolean => {
+    const driveLink = keepOnlyDriveLink(imageUrl);
+    if (!driveLink) return false;
     setOperationalItems((prev) =>
       prev.map((item) =>
         item.id === itemId
           ? {
               ...item,
-              imageUrl,
-              hasMandatoryImage: !!imageUrl.trim(),
+              imageUrl: driveLink,
+              hasMandatoryImage: true,
               description: newDescription || item.description,
             }
           : item

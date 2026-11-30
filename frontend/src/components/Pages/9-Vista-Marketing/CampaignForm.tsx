@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { useCommercial } from "@/contexts/CommercialContext";
 import { OperationalProductCatalogItem } from "@/types/commercial";
 import { formatPrice } from "@/utils/currency";
-import { resolveDriveImageUrl } from "@/utils/googleDrive";
+import { driveImageOrEmpty, isValidDriveImageLink } from "@/utils/googleDrive";
 
 /* ----------------------------------------------------------------------------
    Tipos locales del formulario. Si ya existen equivalentes en
@@ -32,6 +32,8 @@ export interface CampaignDraft {
   internalNote: string;
   lines: CampaignLine[];
   status: CampaignStatus;
+  /** Enlace de Google Drive de la imagen de la campaña. Siempre uno nuevo por cada edición. */
+  imageDriveUrl: string;
 }
 
 interface CampaignFormProps {
@@ -90,6 +92,9 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
   const [description, setDescription] = useState(initial?.description ?? "");
   const [internalNote, setInternalNote] = useState(initial?.internalNote ?? "");
   const [lines, setLines] = useState<CampaignLine[]>(initial?.lines ?? []);
+  // La imagen NO se toma de la campaña anterior ni de los productos: cada vez que se
+  // crea o edita una campaña se sube una imagen nueva a Google Drive y se pega su enlace.
+  const [imageDriveUrl, setImageDriveUrl] = useState("");
   const status: CampaignStatus = initial?.status ?? "BORRADOR";
 
   const [tab, setTab] = useState<TabId>("productos");
@@ -189,6 +194,13 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
     return item ? !lineError(item, l) : false;
   });
   const minQtyOk = type !== "VOLUME" || minQty >= 2;
+  const imageOk = isValidDriveImageLink(imageDriveUrl);
+  const imageError = !imageDriveUrl.trim()
+    ? "Pega el enlace de Google Drive de la imagen nueva de esta campaña."
+    : !imageOk
+      ? "El enlace debe ser de Google Drive (https://drive.google.com/file/d/...)."
+      : null;
+  const imagePreview = driveImageOrEmpty(imageDriveUrl);
 
   const checks = [
     { label: "Nombre de la campaña", ok: nameOk },
@@ -196,6 +208,7 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
     { label: "Al menos un producto", ok: lines.length > 0 },
     { label: "Descuentos o precios válidos", ok: lines.length > 0 && linesOk },
     ...(type === "VOLUME" ? [{ label: "Cantidad mínima de 2 o más", ok: minQtyOk }] : []),
+    { label: "Imagen nueva desde Google Drive", ok: imageOk },
   ];
   const canSubmit = checks.every((c) => c.ok);
 
@@ -238,6 +251,7 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
     internalNote: internalNote.trim(),
     lines,
     status,
+    imageDriveUrl: imageOk ? imageDriveUrl.trim() : "",
   });
 
   const saveDraft = () => {
@@ -634,6 +648,29 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
             {/* --- Condiciones --- */}
             {tab === "condiciones" && (
               <div id="panel-condiciones" role="tabpanel" aria-labelledby="tab-condiciones" className="p-6 space-y-5 max-w-2xl">
+                <div>
+                  <label className="label" htmlFor="camp-image">Imagen de la campaña (Google Drive) *</label>
+                  <input
+                    id="camp-image"
+                    type="url"
+                    value={imageDriveUrl}
+                    onChange={(e) => setImageDriveUrl(e.target.value)}
+                    disabled={!editable}
+                    placeholder="https://drive.google.com/file/d/..."
+                    aria-invalid={showErrors && Boolean(imageError)}
+                    aria-describedby="camp-image-help"
+                    className="input font-mono text-xs"
+                  />
+                  {showErrors && imageError ? (
+                    <p className="mt-1 text-[11px] font-medium text-red-700">{imageError}</p>
+                  ) : (
+                    <p id="camp-image-help" className="mt-1 text-xs text-slate-500">
+                      Sube una imagen nueva a Google Drive, compártela como "Cualquier persona con el enlace"
+                      y pega aquí el link. Cada campaña (y cada edición) lleva su propia imagen.
+                    </p>
+                  )}
+                </div>
+
                 {type === "VOLUME" && (
                   <div className="max-w-[12rem]">
                     <label className="label" htmlFor="camp-minqty">Cantidad mínima por compra</label>
@@ -694,14 +731,16 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
             <h2 className="text-[13px] font-bold text-slate-900">Así la verá el cliente</h2>
             <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
               <div className="relative aspect-[4/3] bg-slate-100 flex items-center justify-center">
-                {featured && resolveDriveImageUrl(featured.item.imageUrl || "") ? (
+                {imagePreview ? (
                   <img
-                    src={resolveDriveImageUrl(featured.item.imageUrl || "")}
-                    alt={featured.item.name}
+                    src={imagePreview}
+                    alt={name.trim() || "Imagen de la campaña"}
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <span className="text-xs text-slate-500">Agrega un producto</span>
+                  <span className="text-xs text-slate-500 px-4 text-center">
+                    Pega el enlace de Google Drive en Condiciones
+                  </span>
                 )}
                 {featured && !lineError(featured.item, featured.line) && (
                   <span className="absolute top-2 left-2 badge bg-brand-600 text-white">

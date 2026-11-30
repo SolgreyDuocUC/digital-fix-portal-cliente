@@ -4,7 +4,7 @@ import java.util.regex.Pattern;
 
 /**
  * Teléfono chileno en el formato que exige ms-workorders ("+56" + 9 dígitos), para que el cliente
- * que se crea en el ERP con el primer pedido nunca sea rechazado por formato.
+ * que se crea en ms-workorders con el primer pedido nunca sea rechazado por formato.
  */
 public final class TelefonoUtil {
 

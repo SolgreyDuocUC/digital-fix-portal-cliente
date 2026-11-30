@@ -6,7 +6,7 @@ export type ServiceCategory =
   | "Generadores"
   | "Repuestos";
 
-/** Origen del ítem en el ERP: REPUESTO viene de ms-catalog, SERVICIO de ms-workorders. */
+/** Origen del ítem: REPUESTO viene de ms-catalog, SERVICIO de ms-workorders. */
 export type ItemKind = "REPUESTO" | "SERVICIO";
 
 export interface ElectricalProduct {
@@ -15,12 +15,12 @@ export interface ElectricalProduct {
   kind: ItemKind;
   code: string;
   name: string;
-  /** Categoría de tienda (la define Marketing o viene del ERP). Los repuestos usan "Repuestos". */
+  /** Categoría de tienda (la define Marketing o viene del microservicio). Los repuestos usan "Repuestos". */
   category: string;
   description: string;
   /** Precio final, con el descuento de tienda aplicado. */
   price: number;
-  /** Precio de lista del ERP, solo si hay descuento. */
+  /** Precio de lista, solo si hay descuento. */
   originalPrice?: number;
   highlightBadge?: string;
   featured?: boolean;

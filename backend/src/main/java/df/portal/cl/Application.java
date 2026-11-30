@@ -22,7 +22,7 @@ public class Application {
 
 	/**
 	 * El .env se carga relativo a la carpeta de trabajo. Si el IDE lanza la app desde la raíz de
-	 * DigitalFix, se leería el .env general del ERP (Oracle, puertos y URLs de Docker) en vez del
+	 * DigitalFix, se leería el .env general del panel de gestión (Oracle, puertos y URLs de Docker) en vez del
 	 * del portal. Por eso se fija la carpeta del backend (la que tiene el pom.xml, subiendo desde
 	 * target/classes o desde el jar). En Docker no hay pom.xml y se mantiene la carpeta de trabajo.
 	 */

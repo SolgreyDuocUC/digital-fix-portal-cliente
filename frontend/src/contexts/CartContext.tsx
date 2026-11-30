@@ -4,7 +4,7 @@ import { CartItem, ElectricalProduct, itemKey } from "../types/product";
 interface CartContextType {
   cart: CartItem[];
   cartCount: number;
-  /** Suma referencial con los precios del catálogo; el total final lo calcula el backend con el ERP. */
+  /** Suma referencial con los precios del catálogo; el total final lo calcula el backend con los precios vigentes. */
   subtotal: number;
   addToCart: (product: ElectricalProduct) => void;
   /** key = itemKey(item) */

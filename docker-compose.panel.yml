@@ -1,8 +1,8 @@
 # ==============================================================================
-# Complemento opcional: conecta el portal al ERP levantado con digitalfix-infrastructure
+# Complemento opcional: conecta el portal al panel de gestión levantado con digitalfix-infrastructure
 # en el mismo Docker (red digitalfix-net, contenedores ms-catalog-service y ms-workorders-service).
 #
-#   docker compose -f docker-compose.yml -f docker-compose.erp.yml up -d --build
+#   docker compose -f docker-compose.yml -f docker-compose.panel.yml up -d --build
 #
 # Requiere que digitalfix-infrastructure esté arriba (crea la red digitalfix-net).
 # ==============================================================================

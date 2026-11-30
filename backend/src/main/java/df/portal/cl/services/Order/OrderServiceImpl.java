@@ -10,7 +10,6 @@ import df.portal.cl.exceptions.ServicioExternoException;
 import df.portal.cl.model.cupones.Cupon;
 import df.portal.cl.model.pedidos.Pedido;
 import df.portal.cl.model.pedidos.PedidoItem;
-import df.portal.cl.model.productos.ProductoTienda;
 import df.portal.cl.model.productos.TipoItemTienda;
 import df.portal.cl.model.usuarios.Usuario;
 import df.portal.cl.remote.catalogo.CatalogoClient;
@@ -22,8 +21,11 @@ import df.portal.cl.remote.ordenes.OrdenesDtos.SeguimientoOrden;
 import df.portal.cl.remote.ordenes.OrdenesTrabajoClient;
 import df.portal.cl.repository.CuponRepository;
 import df.portal.cl.repository.PedidoRepository;
+import df.portal.cl.services.Product.ItemTiendaService;
+import df.portal.cl.services.Product.ItemVendible;
 import df.portal.cl.services.Product.ProductService;
 import df.portal.cl.services.Promo.PromoService;
+import df.portal.cl.services.Ubicacion.UbicacionService;
 import df.portal.cl.services.User.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,11 +56,12 @@ import java.util.stream.Collectors;
 public class OrderServiceImpl implements OrderService {
 
     static final String ORIGEN_PORTAL = "PORTAL";
-    static final String ORIGEN_ERP = "ERP";
+    /** Orden creada directamente por la central (panel de gestión), sin pasar por la tienda. */
+    static final String ORIGEN_CENTRAL = "CENTRAL";
     private static final String ALFABETO_CODIGO = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
     private static final SecureRandom RANDOM = new SecureRandom();
     /** ms-workorders guarda sus fechas sin zona, en hora de Chile. */
-    private static final ZoneId ZONA_ERP = ZoneId.of("America/Santiago");
+    private static final ZoneId ZONA_CENTRAL = ZoneId.of("America/Santiago");
 
     /**
      * Flujo de hitos que ve el cliente, igual al de ms-workorders
@@ -76,6 +79,8 @@ public class OrderServiceImpl implements OrderService {
 
     private final UserService userService;
     private final ProductService productService;
+    private final ItemTiendaService itemTiendaService;
+    private final UbicacionService ubicacionService;
     private final PromoService promoService;
     private final CatalogoClient catalogoClient;
     private final OrdenesTrabajoClient ordenesTrabajoClient;
@@ -99,8 +104,7 @@ public class OrderServiceImpl implements OrderService {
             throw NegocioException.invalido("Indica la comuna de la dirección de atención");
         }
 
-        // 1. Precios vigentes del ERP con el descuento de tienda (nunca los del
-        // navegador).
+        // 1. Precios vigentes de los microservicios (nunca los del navegador).
         List<Linea> lineas = lineas(dto.items());
         BigDecimal subtotal = lineas.stream().map(Linea::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
 
@@ -114,29 +118,30 @@ public class OrderServiceImpl implements OrderService {
         List<Linea> repuestos = lineas.stream().filter(l -> l.tipo() == TipoItemTienda.REPUESTO).toList();
         String tokenReserva = repuestos.isEmpty() ? null : reservarStock(codigo, repuestos);
 
-        // 4. Orden de Trabajo en ms-workorders: desde aquí la ve y opera el portal de
-        // empleados.
+        // 4. Orden de trabajo en ms-workorders: desde aquí la ve y opera el panel de gestión.
         SeguimientoOrden ot;
         try {
-            ot = ordenesTrabajoClient.crearOrden(ordenParaErp(codigo, usuario, idComuna, dto, lineas, tokenReserva));
+            ot = ordenesTrabajoClient.crearOrden(ordenParaCentral(codigo, usuario, idComuna, dto, lineas, tokenReserva));
         } catch (RuntimeException ex) {
             catalogoClient.liberarReservaSilenciosamente(tokenReserva);
             throw ex;
         }
 
         // 5. Pedido local (detalle comercial) y uso del cupón, en una transacción.
-        Pedido pedido = construirPedido(codigo, usuario, idComuna, dto, lineas, subtotal, descuento, cupon,
-                tokenReserva, ot);
+        Pedido pedido;
         try {
-            transactionTemplate.executeWithoutResult(status -> {
-                pedidoRepository.save(pedido);
-                if (cupon != null) {
-                    // Se relee para que @Version detecte usos simultáneos.
-                    cuponRepository.findById(cupon.getIdCupon()).ifPresent(Cupon::registrarUso);
+            pedido = transactionTemplate.execute(status -> {
+                // Se relee para que @Version detecte usos simultáneos del cupón.
+                Cupon cuponUsado = cupon == null ? null : cuponRepository.findById(cupon.getIdCupon())
+                        .orElseThrow(() -> NegocioException.noEncontrado("El cupón ya no existe"));
+                if (cuponUsado != null) {
+                    cuponUsado.registrarUso();
                 }
+                return pedidoRepository.save(construirPedido(codigo, usuario, idComuna, dto, lineas, descuento,
+                        cuponUsado, tokenReserva, ot));
             });
         } catch (RuntimeException ex) {
-            // La OT ya existe en el ERP: se deja constancia para conciliarla a mano.
+            // La OT ya existe en ms-workorders: se deja constancia para conciliarla a mano.
             log.error("La OT {} se creó para el pedido {} ({}) pero el pedido no se pudo guardar en el portal",
                     ot.idOrdenTrabajo(), codigo, usuario.getEmail(), ex);
             throw new NegocioException(HttpStatus.INTERNAL_SERVER_ERROR,
@@ -160,17 +165,15 @@ public class OrderServiceImpl implements OrderService {
         List<Linea> lineas = new ArrayList<>();
         cantidades.forEach((clave, cantidad) -> {
             PedidoCreateDTO.ItemDTO item = porClave.get(clave);
-            ProductoTienda producto = productService.itemVendible(item.tipo(), item.id());
+            ItemVendible vigente = productService.consultar(item.tipo(), item.id());
             if (item.tipo() == TipoItemTienda.SERVICIO && cantidad > 1) {
-                throw NegocioException.invalido("El servicio \"" + producto.getNombreParaMostrar()
+                throw NegocioException.invalido("El servicio \"" + vigente.nombre()
                         + "\" se agenda una vez por pedido (cantidad 1)");
             }
-            if (item.tipo() == TipoItemTienda.REPUESTO && !producto.tieneStockDisponible()) {
-                throw NegocioException
-                        .conflicto("\"" + producto.getNombreParaMostrar() + "\" no tiene stock disponible");
+            if (!vigente.disponibleParaVenta()) {
+                throw NegocioException.conflicto("\"" + vigente.nombre() + "\" no está disponible");
             }
-            lineas.add(new Linea(item.tipo(), item.id(), producto.getCodigo(), producto.getNombreParaMostrar(),
-                    cantidad, producto.getPrecioFinal()));
+            lineas.add(new Linea(vigente, cantidad));
         });
         return lineas;
     }
@@ -191,12 +194,12 @@ public class OrderServiceImpl implements OrderService {
         return hold.tokenReserva();
     }
 
-    private static OrdenPortalRequest ordenParaErp(String codigo, Usuario usuario, Long idComuna, PedidoCreateDTO dto,
+    private static OrdenPortalRequest ordenParaCentral(String codigo, Usuario usuario, Long idComuna, PedidoCreateDTO dto,
             List<Linea> lineas, String tokenReserva) {
         PedidoCreateDTO.DireccionDTO d = dto.direccion();
         return new OrdenPortalRequest(
                 codigo,
-                new OrdenPortalRequest.ClientePortal(usuario.getRut(), usuario.getNombreParaErp(),
+                new OrdenPortalRequest.ClientePortal(usuario.getRut(), usuario.getNombreCliente(),
                         usuario.getTelefono(), usuario.getEmail()),
                 new DireccionRemota(idComuna, d.calle(), d.numero(), d.detalle(), d.referencia(), d.codigoPostal()),
                 lineas.stream().filter(l -> l.tipo() == TipoItemTienda.SERVICIO).map(Linea::id).toList(),
@@ -209,9 +212,9 @@ public class OrderServiceImpl implements OrderService {
                 tokenReserva);
     }
 
-    private static Pedido construirPedido(String codigo, Usuario usuario, Long idComuna, PedidoCreateDTO dto,
-            List<Linea> lineas, BigDecimal subtotal, BigDecimal descuento, Cupon cupon,
-            String tokenReserva, SeguimientoOrden ot) {
+    /** Arma el pedido dentro de la transacción: cada línea apunta a su ítem en PORTAL_ITEM. */
+    private Pedido construirPedido(String codigo, Usuario usuario, Long idComuna, PedidoCreateDTO dto,
+            List<Linea> lineas, BigDecimal descuento, Cupon cupon, String tokenReserva, SeguimientoOrden ot) {
         PedidoCreateDTO.DireccionDTO d = dto.direccion();
         Pedido pedido = Pedido.builder()
                 .codigo(codigo)
@@ -223,19 +226,13 @@ public class OrderServiceImpl implements OrderService {
                 .numero(d.numero().strip())
                 .detalleDireccion(textoOpcional(d.detalle()))
                 .idComuna(idComuna)
-                .comuna(textoOpcional(d.comuna()))
                 .horarioPreferido(textoOpcional(dto.horarioPreferido()))
                 .notas(textoOpcional(dto.notas()))
-                .subtotal(subtotal)
                 .descuento(descuento)
-                .total(subtotal.subtract(descuento))
-                .codigoCupon(cupon != null ? cupon.getCodigo() : null)
+                .cupon(cupon)
                 .build();
         lineas.forEach(l -> pedido.agregarItem(PedidoItem.builder()
-                .tipoItem(l.tipo())
-                .idMicroservicio(l.id())
-                .codigo(l.codigo())
-                .nombre(l.nombre())
+                .item(itemTiendaService.registrar(l.item()))
                 .cantidad(l.cantidad())
                 .precioUnitario(l.precioUnitario())
                 .build()));
@@ -263,16 +260,16 @@ public class OrderServiceImpl implements OrderService {
         Usuario usuario = userService.obtenerEntidad(idUsuario);
         List<Pedido> pedidos = pedidoRepository.findByUsuario_IdUsuarioOrderByFechaCreacionDesc(idUsuario);
 
-        Map<Long, SeguimientoOrden> otsDelErp;
+        Map<Long, SeguimientoOrden> otsDeLaCentral;
         boolean enVivo;
         try {
-            otsDelErp = usuario.getRut() == null ? Map.of()
+            otsDeLaCentral = usuario.getRut() == null ? Map.of()
                     : ordenesTrabajoClient.ordenesDelCliente(usuario.getRut()).stream()
                             .collect(Collectors.toMap(SeguimientoOrden::idOrdenTrabajo, Function.identity(),
                                     (a, b) -> a));
             enVivo = true;
         } catch (ServicioExternoException ex) {
-            otsDelErp = Map.of();
+            otsDeLaCentral = Map.of();
             enVivo = false;
         }
 
@@ -280,7 +277,7 @@ public class OrderServiceImpl implements OrderService {
         Set<Long> otsDePedidos = new HashSet<>();
         List<Pedido> conEstadoNuevo = new ArrayList<>();
         for (Pedido pedido : pedidos) {
-            SeguimientoOrden ot = otsDelErp.get(pedido.getIdOrdenTrabajo());
+            SeguimientoOrden ot = otsDeLaCentral.get(pedido.getIdOrdenTrabajo());
             otsDePedidos.add(pedido.getIdOrdenTrabajo());
             if (ot != null && !ot.estado().equals(pedido.getUltimoEstadoConocido())) {
                 pedido.setUltimoEstadoConocido(ot.estado());
@@ -289,9 +286,9 @@ public class OrderServiceImpl implements OrderService {
             respuesta.add(respuestaDePedido(pedido, ot, enVivo && ot != null));
         }
         // OT creadas por la central para este cliente (no pasaron por la tienda).
-        otsDelErp.values().stream()
+        otsDeLaCentral.values().stream()
                 .filter(ot -> !otsDePedidos.contains(ot.idOrdenTrabajo()))
-                .map(OrderServiceImpl::respuestaDeOtDelErp)
+                .map(OrderServiceImpl::respuestaDeOtDeLaCentral)
                 .forEach(respuesta::add);
 
         guardarEstadosConocidos(conEstadoNuevo);
@@ -312,7 +309,7 @@ public class OrderServiceImpl implements OrderService {
                     .filter(p -> p.getIdOrdenTrabajo().equals(idOt))
                     .findFirst()
                     .map(p -> respuestaDePedido(p, ot, true))
-                    .orElseGet(() -> respuestaDeOtDelErp(ot));
+                    .orElseGet(() -> respuestaDeOtDeLaCentral(ot));
         }
 
         Pedido pedido = pedidoRepository.findByCodigoAndUsuario_IdUsuario(normalizado, idUsuario)
@@ -363,7 +360,7 @@ public class OrderServiceImpl implements OrderService {
     // Mapeos
     // ---------------------------------------------------------------------
 
-    static PedidoResponseDTO respuestaDePedido(Pedido pedido, SeguimientoOrden ot, boolean enVivo) {
+    PedidoResponseDTO respuestaDePedido(Pedido pedido, SeguimientoOrden ot, boolean enVivo) {
         String estado = ot != null ? ot.estado() : pedido.getUltimoEstadoConocido();
         return new PedidoResponseDTO(
                 pedido.getCodigo(),
@@ -378,12 +375,12 @@ public class OrderServiceImpl implements OrderService {
                 ot != null ? ot.cuadrilla() : null,
                 ot != null ? ot.fechaActualizacionEstado() : null,
                 ot != null ? ot.fechaCierre() : null,
-                pedido.direccionTexto(),
+                pedido.direccionTexto(ubicacionService.nombres(pedido.getIdComuna()).comuna()),
                 pedido.getHorarioPreferido(),
                 pedido.getNotas(),
                 pedido.getItems().stream()
-                        .map(i -> new ItemPedidoDTO(i.getTipoItem(), i.getIdMicroservicio(), i.getCodigo(),
-                                i.getNombre(),
+                        .map(i -> new ItemPedidoDTO(i.getItem().getTipo(), i.getItem().getIdMicroservicio(),
+                                i.getItem().getCodigo(), i.getItem().getNombre(),
                                 i.getCantidad(), i.getPrecioUnitario(), i.getSubtotal()))
                         .toList(),
                 pedido.getSubtotal(),
@@ -392,17 +389,17 @@ public class OrderServiceImpl implements OrderService {
                 pedido.getCodigoCupon());
     }
 
-    static PedidoResponseDTO respuestaDeOtDelErp(SeguimientoOrden ot) {
+    static PedidoResponseDTO respuestaDeOtDeLaCentral(SeguimientoOrden ot) {
         List<ItemPedidoDTO> items = Optional.ofNullable(ot.servicios()).orElse(List.of()).stream()
                 .map(s -> new ItemPedidoDTO(TipoItemTienda.SERVICIO, s.idServicio(), null, s.nombre(), 1, s.precio(),
                         s.precio()))
                 .toList();
         return new PedidoResponseDTO(
                 null,
-                ORIGEN_ERP,
+                ORIGEN_CENTRAL,
                 ot.idOrdenTrabajo(),
                 ot.codigoSeguimiento(),
-                ot.fechaIngreso() != null ? ot.fechaIngreso().atZone(ZONA_ERP).toOffsetDateTime() : null,
+                ot.fechaIngreso() != null ? ot.fechaIngreso().atZone(ZONA_CENTRAL).toOffsetDateTime() : null,
                 ot.estado(),
                 ot.estadoEtiqueta(),
                 true,
@@ -471,9 +468,30 @@ public class OrderServiceImpl implements OrderService {
         return tieneTexto(s) ? s.strip() : null;
     }
 
-    record Linea(TipoItemTienda tipo, Long id, String codigo, String nombre, int cantidad, BigDecimal precioUnitario) {
+    /** Línea del carrito con los datos vigentes del ítem (precio del microservicio, no del navegador). */
+    record Linea(ItemVendible item, int cantidad) {
+        TipoItemTienda tipo() {
+            return item.tipo();
+        }
+
+        Long id() {
+            return item.idMicroservicio();
+        }
+
+        String codigo() {
+            return item.codigo();
+        }
+
+        String nombre() {
+            return item.nombre();
+        }
+
+        BigDecimal precioUnitario() {
+            return item.precio();
+        }
+
         BigDecimal subtotal() {
-            return precioUnitario.multiply(BigDecimal.valueOf(cantidad));
+            return precioUnitario().multiply(BigDecimal.valueOf(cantidad));
         }
     }
 }

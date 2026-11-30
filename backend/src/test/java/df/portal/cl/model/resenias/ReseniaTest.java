@@ -1,6 +1,9 @@
 package df.portal.cl.model.resenias;
 
+import df.portal.cl.model.productos.ItemTienda;
 import df.portal.cl.model.productos.TipoItemTienda;
+import df.portal.cl.model.usuarios.RolUsuario;
+import df.portal.cl.model.usuarios.Usuario;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -21,11 +24,11 @@ class ReseniaTest {
     @Test
     @DisplayName("Debe registrar oportunidad de mejora operacional y fecha")
     void debeRegistrarMejoraOperacional() {
+        Usuario jefe = Usuario.builder().idUsuario(4L).nombre("Carlos").apellidos("Henríquez")
+                .rol(RolUsuario.ROLE_JEFE_VENTAS).build();
         Resenia resenia = Resenia.builder()
-                .idMicroservicio(2L)
-                .tipoItem(TipoItemTienda.SERVICIO)
-                .nombreItem("Mantención Tablero TDA")
-                .nombreCliente("Condominio San Carlos")
+                .item(ItemTienda.builder().tipo(TipoItemTienda.SERVICIO).idMicroservicio(2L)
+                        .nombre("Mantención Tablero TDA").build())
                 .calificacion(2)
                 .comentario("Demoraron mucho en llegar")
                 .categoria(CategoriaResenia.CRITICA)
@@ -34,15 +37,11 @@ class ReseniaTest {
 
         assertThat(resenia.getPlanAccionMejora()).isNull();
 
-        resenia.registrarMejoraOperacional(
-                "Asignar cuadrilla de zona poniente para Maipú con seguimiento GPS",
-                "Carlos Henríquez - Jefe de Ventas y Operaciones"
-        );
+        resenia.registrarMejora("Asignar cuadrilla de zona poniente para Maipú con seguimiento GPS", jefe);
 
         assertThat(resenia.getPlanAccionMejora())
                 .isEqualTo("Asignar cuadrilla de zona poniente para Maipú con seguimiento GPS");
-        assertThat(resenia.getUsuarioAccionMejora())
-                .isEqualTo("Carlos Henríquez - Jefe de Ventas y Operaciones");
+        assertThat(resenia.getResponsableMejora().getNombreCompleto()).isEqualTo("Carlos Henríquez");
         assertThat(resenia.getFechaAccionMejora()).isNotNull();
     }
 }

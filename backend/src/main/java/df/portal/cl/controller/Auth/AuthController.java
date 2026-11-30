@@ -23,7 +23,7 @@ public class AuthController {
 
     @Operation(summary = "Registrar un cliente",
             description = "Crea la cuenta (rol CLIENTE) y devuelve la sesión iniciada. El RUT se valida con dígito verificador "
-                    + "y es la llave con que el ERP reconoce al cliente en su primer pedido.")
+                    + "y es la llave con que ms-workorders reconoce al cliente en su primer pedido.")
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(userService.registrar(request));

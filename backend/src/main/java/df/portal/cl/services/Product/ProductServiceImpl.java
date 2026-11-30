@@ -1,23 +1,14 @@
 package df.portal.cl.services.Product;
 
 import df.portal.cl.exceptions.NegocioException;
-import df.portal.cl.model.productos.ProductoTienda;
 import df.portal.cl.model.productos.TipoItemTienda;
 import df.portal.cl.remote.catalogo.CatalogoClient;
 import df.portal.cl.remote.catalogo.CatalogoDtos.ProductoCatalogo;
-import df.portal.cl.remote.ordenes.OrdenesDtos.ServicioRemoto;
 import df.portal.cl.remote.ordenes.OrdenesTrabajoClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
-
-/**
- * Implementación mínima de ProductService.
- *
- * Solo se usa durante el checkout para obtener el precio real del ERP y validar disponibilidad.
- * El catálogo público ya no pasa por aquí: el frontend consulta ms-catalog directamente.
- */
+/** Repuestos desde ms-catalog y servicios desde ms-workorders. */
 @Service
 @RequiredArgsConstructor
 public class ProductServiceImpl implements ProductService {
@@ -26,47 +17,27 @@ public class ProductServiceImpl implements ProductService {
     private final OrdenesTrabajoClient ordenesTrabajoClient;
 
     @Override
-    public ProductoTienda itemVendible(TipoItemTienda tipo, Long idMicroservicio) {
+    public ItemVendible consultar(TipoItemTienda tipo, Long idMicroservicio) {
         return switch (tipo) {
-            case REPUESTO -> repuestoVendible(idMicroservicio);
-            case SERVICIO -> servicioVendible(idMicroservicio);
+            case REPUESTO -> repuesto(idMicroservicio);
+            case SERVICIO -> servicio(idMicroservicio);
         };
     }
 
-    // ── Repuesto (ms-catalog) ────────────────────────────────────────────────
-
-    private ProductoTienda repuestoVendible(Long id) {
+    private ItemVendible repuesto(Long id) {
         ProductoCatalogo p = catalogoClient.obtenerProducto(id);
-        if (p == null || !p.disponible()) {
-            throw NegocioException.noEncontrado("El repuesto " + id + " no está disponible");
+        if (p == null) {
+            throw NegocioException.noEncontrado("No existe el repuesto " + id);
         }
-        return ProductoTienda.builder()
-                .tipoItem(TipoItemTienda.REPUESTO)
-                .idMicroservicio(id)
-                .codigo(p.codigo())
-                .nombreBase(p.nombre())
-                .precioBase(p.precio())
-                .stockDisponible(p.stock() != null ? p.stock() : 0)
-                .visibleEnTienda(true)
-                .build();
+        return new ItemVendible(TipoItemTienda.REPUESTO, id, p.codigo(), p.nombre(), p.precio(),
+                p.stock() != null ? p.stock() : 0, p.disponible());
     }
 
-    // ── Servicio técnico (ms-workorders) ─────────────────────────────────────
-
-    private ProductoTienda servicioVendible(Long id) {
-        List<ServicioRemoto> servicios = ordenesTrabajoClient.listarServicios();
-        ServicioRemoto s = servicios.stream()
-                .filter(sv -> id.equals(sv.idServicio()))
+    private ItemVendible servicio(Long id) {
+        return ordenesTrabajoClient.listarServicios().stream()
+                .filter(s -> id.equals(s.idServicio()))
                 .findFirst()
-                .orElseThrow(() -> NegocioException.noEncontrado("El servicio " + id + " no está disponible"));
-        return ProductoTienda.builder()
-                .tipoItem(TipoItemTienda.SERVICIO)
-                .idMicroservicio(id)
-                .codigo(s.codigo())
-                .nombreBase(s.nombre())
-                .precioBase(s.tarifa())
-                .stockDisponible(null)
-                .visibleEnTienda(true)
-                .build();
+                .map(s -> new ItemVendible(TipoItemTienda.SERVICIO, id, s.codigo(), s.nombre(), s.tarifa(), null, true))
+                .orElseThrow(() -> NegocioException.noEncontrado("No existe el servicio " + id));
     }
 }

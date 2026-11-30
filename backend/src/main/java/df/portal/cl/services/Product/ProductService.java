@@ -1,19 +1,15 @@
 package df.portal.cl.services.Product;
 
-import df.portal.cl.model.productos.ProductoTienda;
 import df.portal.cl.model.productos.TipoItemTienda;
 
 /**
- * Contrato mínimo para el checkout: obtiene el precio vigente del ERP y valida la disponibilidad
- * de un ítem antes de confirmar la orden. El catálogo público ya no pasa por el backend del portal
- * (el frontend consulta ms-catalog directamente vía proxy Vite / VITE_MS_CATALOG_URL).
+ * Consulta un repuesto (ms-catalog) o servicio (ms-workorders) con sus datos vigentes.
+ * El catálogo público no pasa por aquí: el frontend del portal consulta ms-catalog directo.
  */
 public interface ProductService {
 
     /**
-     * Devuelve el ítem vendible (repuesto o servicio) con su precio real del ERP.
-     * Lanza {@code NegocioException} si el ítem no existe o no está activo.
+     * @throws df.portal.cl.exceptions.NegocioException 404 si el ítem no existe.
      */
-    ProductoTienda itemVendible(TipoItemTienda tipo, Long idMicroservicio);
+    ItemVendible consultar(TipoItemTienda tipo, Long idMicroservicio);
 }
-

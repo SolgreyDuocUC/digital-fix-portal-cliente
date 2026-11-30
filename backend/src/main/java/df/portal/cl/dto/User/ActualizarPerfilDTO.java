@@ -10,8 +10,6 @@ public record ActualizarPerfilDTO(
         @Size(max = 150) String razonSocial,
         String telefono,
         @Size(max = 200) String direccion,
-        @Positive(message = "La comuna no es válida") Long idComuna,
-        @Size(max = 80) String comuna,
-        @Size(max = 80) String region
+        @Positive(message = "La comuna no es válida") Long idComuna
 ) {
 }

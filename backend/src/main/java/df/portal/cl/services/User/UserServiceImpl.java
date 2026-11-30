@@ -12,6 +12,7 @@ import df.portal.cl.model.usuarios.Usuario;
 import df.portal.cl.repository.PedidoRepository;
 import df.portal.cl.repository.UsuarioRepository;
 import df.portal.cl.security.JwtUtil;
+import df.portal.cl.services.Ubicacion.UbicacionService;
 import df.portal.cl.util.RutUtil;
 import df.portal.cl.util.TelefonoUtil;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,7 @@ public class UserServiceImpl implements UserService {
     private final PedidoRepository pedidoRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
+    private final UbicacionService ubicacionService;
 
     @Override
     public AuthResponse registrar(RegisterRequest request) {
@@ -56,8 +58,6 @@ public class UserServiceImpl implements UserService {
                 .password(passwordEncoder.encode(request.password()))
                 .direccion(textoOpcional(request.direccion()))
                 .idComuna(request.idComuna())
-                .comuna(textoOpcional(request.comuna()))
-                .region(textoOpcional(request.region()))
                 .rol(RolUsuario.ROLE_CLIENTE)
                 .activo(true)
                 .build());
@@ -84,13 +84,13 @@ public class UserServiceImpl implements UserService {
                 .filter(Usuario::isActivo)
                 .orElseThrow(() -> new BadCredentialsException("La sesión expiró. Inicia sesión nuevamente."));
         return new AuthResponse(usuario.getIdUsuario(), usuario.getEmail(), List.of(usuario.getRol().sinPrefijo()),
-                jwtUtil.generarToken(usuario), refreshToken, jwtUtil.segundosDeVidaAccess(), UsuarioDTO.from(usuario));
+                jwtUtil.generarToken(usuario), refreshToken, jwtUtil.segundosDeVidaAccess(), dto(usuario));
     }
 
     @Override
     @Transactional(readOnly = true)
     public UsuarioDTO perfil(Long idUsuario) {
-        return UsuarioDTO.from(obtenerEntidad(idUsuario));
+        return dto(obtenerEntidad(idUsuario));
     }
 
     @Override
@@ -102,9 +102,7 @@ public class UserServiceImpl implements UserService {
         if (dto.telefono() != null) usuario.setTelefono(normalizarTelefono(dto.telefono()));
         if (dto.direccion() != null) usuario.setDireccion(textoOpcional(dto.direccion()));
         if (dto.idComuna() != null) usuario.setIdComuna(dto.idComuna());
-        if (dto.comuna() != null) usuario.setComuna(textoOpcional(dto.comuna()));
-        if (dto.region() != null) usuario.setRegion(textoOpcional(dto.region()));
-        return UsuarioDTO.from(usuario);
+        return dto(usuario);
     }
 
     @Override
@@ -119,7 +117,7 @@ public class UserServiceImpl implements UserService {
         usuario.setPassword(passwordEncoder.encode(dto.passwordNueva()));
     }
 
-    // Con pedidos no se borra (se perdería el detalle comercial asociado a OT del ERP): se desactiva.
+    // Con pedidos no se borra (se perdería el detalle comercial asociado a sus órdenes de trabajo): se desactiva.
     @Override
     public void eliminarCuenta(Long idUsuario, String password) {
         Usuario usuario = obtenerEntidad(idUsuario);
@@ -144,7 +142,11 @@ public class UserServiceImpl implements UserService {
     private AuthResponse sesion(Usuario usuario) {
         return new AuthResponse(usuario.getIdUsuario(), usuario.getEmail(), List.of(usuario.getRol().sinPrefijo()),
                 jwtUtil.generarToken(usuario), jwtUtil.generarRefreshToken(usuario), jwtUtil.segundosDeVidaAccess(),
-                UsuarioDTO.from(usuario));
+                dto(usuario));
+    }
+
+    private UsuarioDTO dto(Usuario usuario) {
+        return UsuarioDTO.from(usuario, ubicacionService.nombres(usuario.getIdComuna()));
     }
 
     private static String normalizarRut(String rut) {

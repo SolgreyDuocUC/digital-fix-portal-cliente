@@ -33,6 +33,7 @@ build/
 .vscode/
 
 ### Portal Cliente ###
-# Secretos locales y base H2 de desarrollo
+# Secretos locales y wallet de Oracle
 .env
+wallet/
 data/

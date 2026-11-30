@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * Pedido del cliente con el seguimiento de su Orden de Trabajo.
  *
- * origen: PORTAL (comprado en la tienda) o ERP (OT que la central creó para este cliente: se muestra
+ * origen: PORTAL (comprado en la tienda) o CENTRAL (OT que la central creó para este cliente: se muestra
  * para que vea todas sus atenciones, sin detalle comercial).
  * seguimientoEnVivo: false si ms-workorders no respondió; entonces "estado" es el último conocido.
  */

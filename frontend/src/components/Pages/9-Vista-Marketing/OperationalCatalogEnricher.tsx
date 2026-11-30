@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { useCommercial } from "@/contexts/CommercialContext";
 import { OperationalProductCatalogItem } from "@/types/commercial";
 import { formatPrice } from "@/utils/currency";
-import { resolveDriveImageUrl } from "@/utils/googleDrive";
+import { driveImageOrEmpty, isValidDriveImageLink } from "@/utils/googleDrive";
 
 type ImageFilter = "ALL" | "MISSING" | "READY";
 
@@ -49,7 +49,8 @@ export const OperationalCatalogEnricher: React.FC<OperationalCatalogEnricherProp
 
   const openModal = (item: OperationalProductCatalogItem) => {
     setEditingItem(item);
-    setDriveUrlInput(item.imageUrl || "");
+    // Siempre parte vacío: cada actualización lleva una imagen nueva subida a Google Drive.
+    setDriveUrlInput("");
     setDescriptionInput(item.description || "");
     setFormError(null);
   };
@@ -65,15 +66,19 @@ export const OperationalCatalogEnricher: React.FC<OperationalCatalogEnricherProp
     e.preventDefault();
     if (!editingItem) return;
 
-    const finalImage = driveUrlInput.trim() || editingItem.imageUrl || "";
-    if (!finalImage) {
-      setFormError("Ingresa una URL de imagen válida (Google Drive o enlace directo) para publicar el ítem.");
+    const newImage = driveUrlInput.trim();
+    if (!isValidDriveImageLink(newImage)) {
+      setFormError(
+        newImage
+          ? "El enlace debe ser de Google Drive (https://drive.google.com/file/d/...)."
+          : "Sube una imagen nueva a Google Drive y pega su enlace para publicar el ítem."
+      );
       return;
     }
 
     updateOperationalItemImage(
       editingItem.id,
-      finalImage,
+      newImage,
       descriptionInput.trim() || editingItem.description
     );
     setToastMessage(`Ficha de ${editingItem.code} actualizada para el portal cliente.`);
@@ -81,7 +86,7 @@ export const OperationalCatalogEnricher: React.FC<OperationalCatalogEnricherProp
     setTimeout(() => setToastMessage(null), 5000);
   };
 
-  const previewImageUrl = resolveDriveImageUrl(driveUrlInput || editingItem?.imageUrl || "");
+  const previewImageUrl = driveImageOrEmpty(driveUrlInput);
 
   return (
     <div className={embedded ? "w-full space-y-6 animate-fadeIn" : "w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6 animate-fadeIn"}>
@@ -298,12 +303,12 @@ export const OperationalCatalogEnricher: React.FC<OperationalCatalogEnricherProp
                 <div className="md:col-span-7 space-y-4">
                   <div>
                     <label className="label" htmlFor="enrich-drive-url">
-                      Enlace de imagen (Google Drive o URL) *
+                      Enlace de la imagen nueva en Google Drive *
                     </label>
                     <input
                       id="enrich-drive-url"
                       type="url"
-                      placeholder="https://drive.google.com/file/d/... o https://..."
+                      placeholder="https://drive.google.com/file/d/..."
                       value={driveUrlInput}
                       onChange={(e) => {
                         setDriveUrlInput(e.target.value);

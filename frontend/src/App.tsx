@@ -47,7 +47,7 @@ const PortalContent: React.FC = () => {
   const [registerOpen, setRegisterOpen] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Estado Panel Ejecutivo (ERP Sidebar)
+  // Estado del panel comercial (menú lateral)
   const [execSection, setExecSection] = useState<ExecutiveSection>("ventas-hub");
 
   // Al cerrar sesión desde Mi cuenta se vuelve a la tienda; al entrar como ejecutivo va a su vista inicial

@@ -26,7 +26,7 @@ public class OrderController {
     private final OrderService orderService;
 
     @Operation(summary = "Confirmar un pedido",
-            description = "Toma los precios del ERP, aplica el cupón, reserva el stock de repuestos en ms-catalog y crea la "
+            description = "Toma los precios vigentes de los microservicios, aplica el cupón, reserva el stock de repuestos en ms-catalog y crea la "
                     + "Orden de Trabajo en ms-workorders (visible de inmediato en el portal de empleados). "
                     + "409 si falta stock; 503 si un microservicio no responde (en ese caso no queda nada a medias).")
     @PostMapping

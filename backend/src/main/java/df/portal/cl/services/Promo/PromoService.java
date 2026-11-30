@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * Cupones pre-aprobados por Marketing. Solo descuentan sobre el total del pedido en el portal:
- * nunca cambian los precios del ERP.
+ * nunca cambian los precios de los microservicios.
  */
 public interface PromoService {
 

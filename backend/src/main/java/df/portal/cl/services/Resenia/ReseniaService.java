@@ -15,7 +15,7 @@ public interface ReseniaService {
     /**
      * Registra una nueva reseña de cliente en el sistema.
      */
-    ReseniaResponseDTO crear(CrearReseniaDTO dto, Long idUsuarioAutenticado);
+    ReseniaResponseDTO crear(CrearReseniaDTO dto, Long idCliente);
 
     /**
      * Lista las reseñas publicadas de un ítem (producto o servicio) para el portal de clientes.
@@ -40,7 +40,7 @@ public interface ReseniaService {
     /**
      * Registra un plan de acción u oportunidad de mejora operacional sobre una reseña o crítica.
      */
-    ReseniaResponseDTO registrarAccionMejora(Long idResenia, RegistrarAccionMejoraDTO dto, String usuarioAdmin);
+    ReseniaResponseDTO registrarAccionMejora(Long idResenia, RegistrarAccionMejoraDTO dto, Long idResponsable);
 
     /**
      * Modera el estado de una reseña (PUBLICADA, PENDIENTE_MODERACION, OCULTA).
